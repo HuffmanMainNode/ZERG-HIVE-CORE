@@ -464,7 +464,8 @@ class HiveEngine:
                 if (
                     not isinstance(gate, dict) or not isinstance(gate.get("gate_id"), str)
                     or not gate["gate_id"] or gate["gate_id"] in gate_ids
-                    or gate.get("passed") is not True or not isinstance(gate.get("exit_code"), int)
+                    or not isinstance(gate.get("passed"), bool) or not isinstance(gate.get("exit_code"), int)
+                    or isinstance(gate.get("exit_code"), bool)
                     or not isinstance(gate.get("output_sha256"), str)
                     or not re.fullmatch(r"[0-9a-f]{64}", gate["output_sha256"])
                 ):
@@ -482,8 +483,8 @@ class HiveEngine:
                         raise HiveError(f"receipt contains unknown contract gate {gate['gate_id']}")
                     if gate["exit_code"] not in expected["expected_exit_codes"]:
                         raise HiveError(f"receipt exit code violates contract gate {gate['gate_id']}")
-            elif any(gate["exit_code"] != 0 for gate in gates):
-                raise HiveError("legacy contract receipt contains a non-zero gate exit code")
+            elif any(gate["exit_code"] != 0 or not gate["passed"] for gate in gates):
+                raise HiveError("legacy contract receipt contains a failed verification gate")
             self.connection.execute(
                 "UPDATE tasks SET status='ACCEPTED',updated_at=?,last_reason='accepted with signed verification receipt' WHERE task_id=?",
                 (utc_now(), task_id),
