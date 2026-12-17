@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/HuffmanMainNode/worker-registration/blob/main/schemas/worker-registration.schema.json",
+  "$id": "https://raw.githubusercontent.com/HuffmanMainNode/ZERG-HIVE-CORE/main/schemas/worker-registration.schema.json",
   "title": "worker-registration",
   "type": "object",
   "additionalProperties": false,
