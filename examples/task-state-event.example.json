@@ -1,0 +1,12 @@
+{
+  "event_id": "99999999-9999-4999-8999-999999999999",
+  "task_id": "example-task-01",
+  "attempt_id": "attempt-example-01",
+  "from_state": "READY",
+  "to_state": "ADMITTED",
+  "actor_id": "example-scheduler",
+  "occurred_at": "2026-12-17T00:00:00Z",
+  "reason": "Synthetic admission fixture.",
+  "correlation_id": "example-correlation-01",
+  "evidence_refs": []
+}
