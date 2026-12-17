@@ -6,21 +6,33 @@
   "owner": "HuffmanMainNode",
   "visibility": "public",
   "role": "local_orchestration_and_coordination_engine",
-  "capability_status": "architecture_and_interface_definition",
-  "summary": "Task graph, worker registry, scheduling, leases, dispatch, conflict handling, cancellation, and recovery coordination.",
+  "capability_status": "IMPLEMENTED",
+  "summary": "Durable SQLite WAL task scheduler with worker registration, dependency readiness, leases, conflict admission, cancellation, recovery, and Ed25519 receipt acceptance.",
   "provides": [
-    "task_scheduling_model",
-    "worker_registry_model",
-    "lease_lifecycle",
-    "dispatch_contract",
-    "cancellation_and_recovery_model"
+    "sqlite_wal_scheduler",
+    "worker_registry",
+    "dependency_graph_and_cycle_detection",
+    "lease_issuance_heartbeat_expiry",
+    "write_scope_conflict_admission",
+    "cancellation_and_manual_recovery",
+    "signed_verification_receipt_acceptance",
+    "scheduler_cli",
+    "automated_unit_tests"
   ],
   "consumes": [
     "validated_task_contracts",
-    "resource_admission",
-    "workspace_handles",
-    "runtime_adapter_capabilities"
+    "contract_path_conflict_checker",
+    "worker_runtime_adapters",
+    "signed_verification_receipts"
   ],
+  "test_evidence": {
+    "unit_tests": "17 passed in local execution",
+    "cli_smoke_test": "full init/add/register/claim/start/return/accept/status lifecycle passed with synthetic signed receipt",
+    "hosted_ci": "pending_confirmation",
+    "worker_execution_adapter": "not_implemented",
+    "os_sandbox_integration": "not_implemented",
+    "independent_verifier": "not_implemented"
+  },
   "related_repositories": [
     {
       "name": "ZERG-TASK-CONTRACTS",
@@ -49,8 +61,10 @@
   ],
   "invariants": [
     "dispatch_requires_contract_validation",
-    "permission_enforcement_required",
-    "bounded_retries",
+    "write_scope_conflicts_blocked_before_lease",
+    "leases_are_expiring_and_revocable",
+    "expired_leases_require_confirmed_rollback_before_recovery",
+    "acceptance_requires_signed_independent_verification_receipt",
     "no_silent_side_effect_replay"
   ],
   "agent_entrypoints": [
@@ -67,7 +81,9 @@
     "RELEASED"
   ],
   "notes": [
-    "This descriptor is descriptive metadata, not an authorization grant.",
-    "Actual implementation and test status must be verified from source and evidence."
+    "Hive does not execute arbitrary worker commands or provide OS sandboxing.",
+    "The SQLite operational event table is not tamper-evident and Observatory integration remains pending.",
+    "Receipt acceptance verifies signature, identity, patch digest, and gate declarations; it does not perform independent verification.",
+    "Do not claim TESTED or RELEASED until adversarial integration and end-to-end runtime gates pass."
   ]
 }
