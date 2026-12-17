@@ -1,0 +1,25 @@
+{
+  "worker_id": "worker-example-reviewer-01",
+  "display_name": "Example Reviewer",
+  "role": "independent_reviewer",
+  "skill_ids": [
+    "review.patch.v1"
+  ],
+  "runtime": {
+    "adapter_id": "example.adapter",
+    "provider": "example",
+    "model_id": "example-model",
+    "runtime_version": "0.0.0",
+    "capabilities": [
+      "read_patch",
+      "return_findings"
+    ]
+  },
+  "status": "REGISTERED",
+  "permission_profile_id": "read-only-review",
+  "resource_profile_id": "small-bounded",
+  "registered_at": "2026-12-17T00:00:00Z",
+  "metadata": {
+    "synthetic": true
+  }
+}
