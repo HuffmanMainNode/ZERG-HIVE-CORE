@@ -81,9 +81,13 @@
         "type": "string",
         "format": "uri"
       }
+    },
+    "schema_version": {
+      "const": "0.1.0"
     }
   },
   "required": [
+    "schema_version",
     "event_id",
     "task_id",
     "attempt_id",
