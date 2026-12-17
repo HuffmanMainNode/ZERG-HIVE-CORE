@@ -468,6 +468,10 @@ class HiveEngine:
                     or isinstance(gate.get("exit_code"), bool)
                     or not isinstance(gate.get("output_sha256"), str)
                     or not re.fullmatch(r"[0-9a-f]{64}", gate["output_sha256"])
+                    or not isinstance(gate.get("stdout_sha256"), str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", gate["stdout_sha256"])
+                    or not isinstance(gate.get("stderr_sha256"), str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", gate["stderr_sha256"])
                 ):
                     raise HiveError("receipt contains malformed or failed verification gates")
                 gate_ids.add(gate["gate_id"])
