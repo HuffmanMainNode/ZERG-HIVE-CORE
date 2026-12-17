@@ -26,9 +26,9 @@
     "signed_verification_receipts"
   ],
   "test_evidence": {
-    "unit_tests": "17 passed in local execution",
+    "unit_tests": "17 passed in hosted GitHub Actions",
     "cli_smoke_test": "full init/add/register/claim/start/return/accept/status lifecycle passed with synthetic signed receipt",
-    "hosted_ci": "pending_confirmation",
+    "hosted_ci": "passed",
     "worker_execution_adapter": "not_implemented",
     "os_sandbox_integration": "not_implemented",
     "independent_verifier": "not_implemented"
