@@ -7,7 +7,7 @@ A durable local scheduler for bounded, contract-governed worker execution.
 Hive depends on the executable contract engine in ZERG-TASK-CONTRACTS. Install that package first:
 
 ```bash
-python -m pip install /path/to/ZERG-TASK-CONTRACTS
+python -m pip install /path/to/ZERG-TASK-CONTRACTS  # include the packaged VerificationReceipt schema
 python -m pip install .
 ```
 
