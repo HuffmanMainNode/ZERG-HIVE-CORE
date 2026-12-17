@@ -56,7 +56,7 @@ def register(engine, worker_id="w1"):
     engine.register_worker(worker_id, "implementer", "codex-cli")
 
 
-def signed_receipt(tmp_path: Path, task_id: str, patch_hash: str, gate_id="pytest", exit_code=0):
+def signed_receipt(tmp_path: Path, task_id: str, patch_hash: str, gate_id="pytest", exit_code=0, gate_results=None):
     private = Ed25519PrivateKey.generate()
     public = private.public_key()
     public_path = tmp_path / "reviewer.pub.pem"
@@ -66,7 +66,7 @@ def signed_receipt(tmp_path: Path, task_id: str, patch_hash: str, gate_id="pytes
         "schema_version": "0.1.0", "receipt_id": str(uuid.uuid4()), "contract_id": task_id,
         "patch_sha256": patch_hash, "status": "VERIFIED", "verified_at": "2026-12-17T00:00:00Z",
         "verifier_id": "independent-reviewer",
-        "gate_results": [{"gate_id": gate_id, "passed": True, "exit_code": exit_code, "output_sha256": "a" * 64}],
+        "gate_results": gate_results or [{"gate_id": gate_id, "passed": exit_code == 0, "exit_code": exit_code, "output_sha256": "a" * 64}],
         "signature_algorithm": "Ed25519", "signing_key_id": hashlib.sha256(der).hexdigest(),
     }
     receipt = dict(unsigned)
@@ -264,7 +264,7 @@ def test_v02_receipt_exit_code_must_match_gate(tmp_path):
         patch = "f" * 64
         engine.return_task("task-v2", "w1", claim["lease_token"], {"patch_sha256": patch})
         receipt, public = signed_receipt(tmp_path, "task-v2", patch, gate_id="unit", exit_code=1)
-        with pytest.raises(HiveError, match="exit code violates"):
+        with pytest.raises(HiveError, match="required verification gate failed"):
             engine.accept("task-v2", receipt, public)
     finally:
         engine.close()
@@ -312,5 +312,28 @@ def test_separate_scheduler_connections_cannot_double_claim(tmp_path):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(claim, ["w1", "w2"]))
         assert sum(result is not None for result in results) == 1
+    finally:
+        engine.close()
+
+
+def test_optional_gate_failure_does_not_block_acceptance(tmp_path: Path):
+    engine, root = make_engine(tmp_path)
+    try:
+        data = runtime_contract("task-optional")
+        data["verification_gates"].append({"gate_id": "style", "argv": ["style-check"], "expected_exit_codes": [0], "required": False})
+        optional_path = root / "task-optional.json"
+        optional_path.write_text(json.dumps(data))
+        engine.add_task(optional_path)
+        register(engine)
+        claim = engine.claim("w1", 30)
+        engine.start("task-optional", "w1", claim["lease_token"])
+        patch = "a" * 64
+        engine.return_task("task-optional", "w1", claim["lease_token"], {"patch_sha256": patch})
+        receipt, public = signed_receipt(tmp_path, "task-optional", patch, gate_results=[
+            {"gate_id": "unit", "passed": True, "exit_code": 0, "output_sha256": "b" * 64},
+            {"gate_id": "style", "passed": False, "exit_code": 2, "output_sha256": "c" * 64},
+        ])
+        engine.accept("task-optional", receipt, public)
+        assert engine.get_task("task-optional")["status"] == "ACCEPTED"
     finally:
         engine.close()
