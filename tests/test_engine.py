@@ -1,0 +1,316 @@
+import base64
+import hashlib
+import json
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from zerg_hive.engine import HiveEngine, HiveError, canonical_json
+
+
+def contract(task_id, dependencies=None, write_paths=None):
+    return {
+        "contract_version": "0.1.0", "task_id": task_id, "parent_task_id": None,
+        "objective": f"Implement {task_id}", "worker_role": "implementer",
+        "inputs": [], "dependencies": dependencies or [],
+        "permissions": {"read_paths": ["src/"], "write_paths": write_paths or [f"src/{task_id}.py"],
+                        "network": "deny", "shell": "restricted", "secrets": "none"},
+        "outputs": [{"kind": "patch", "description": "candidate patch", "path": None}],
+        "acceptance_criteria": ["tests pass"],
+        "resource_budget": {"max_runtime_seconds": 60, "max_parallel_children": 0, "max_cost_usd": 0},
+        "status_policy": "review_required", "cancellation_token_ref": None,
+        "created_at": "2026-12-17T00:00:00Z",
+    }
+
+
+def runtime_contract(task_id):
+    return {
+        "contract_version": "0.2.0", "contract_id": task_id, "parent_intent_id": None,
+        "objective": "Implement a bounded runtime task", "role": "implementer", "runtime_adapter": "codex-cli",
+        "dependencies": [], "allowed_read_paths": ["src"], "allowed_write_paths": [f"src/{task_id}.py"],
+        "forbidden_paths": [".git", ".env"], "network_policy": {"mode": "deny_all", "allowlist": []},
+        "budgets": {"max_wall_seconds": 60, "max_tokens_in": 1000, "max_tokens_out": 1000, "max_usd": 1.0, "max_spawned_children": 0},
+        "verification_gates": [{"gate_id": "unit", "argv": ["python", "-m", "pytest", "-q"], "expected_exit_codes": [0], "required": True}],
+    }
+
+
+def save_contract(root: Path, data: dict) -> Path:
+    path = root / f"{data.get('task_id', data.get('contract_id'))}.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def make_engine(tmp_path: Path, max_active=2):
+    root = tmp_path / "repo"
+    root.mkdir()
+    engine = HiveEngine(tmp_path / "hive.sqlite3", root)
+    engine.set_setting("max_active_workers", str(max_active))
+    return engine, root
+
+
+def register(engine, worker_id="w1"):
+    engine.register_worker(worker_id, "implementer", "codex-cli")
+
+
+def signed_receipt(tmp_path: Path, task_id: str, patch_hash: str, gate_id="pytest", exit_code=0):
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key()
+    public_path = tmp_path / "reviewer.pub.pem"
+    public_path.write_bytes(public.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+    der = public.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    unsigned = {
+        "schema_version": "0.1.0", "receipt_id": str(uuid.uuid4()), "contract_id": task_id,
+        "patch_sha256": patch_hash, "status": "VERIFIED", "verified_at": "2026-12-17T00:00:00Z",
+        "verifier_id": "independent-reviewer",
+        "gate_results": [{"gate_id": gate_id, "passed": True, "exit_code": exit_code, "output_sha256": "a" * 64}],
+        "signature_algorithm": "Ed25519", "signing_key_id": hashlib.sha256(der).hexdigest(),
+    }
+    receipt = dict(unsigned)
+    receipt["signature"] = base64.b64encode(private.sign(canonical_json(unsigned))).decode("ascii")
+    receipt_path = tmp_path / "receipt.json"
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    return receipt_path, public_path
+
+
+def test_add_claim_start_return_and_signed_acceptance(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-a")))
+        register(engine)
+        claim = engine.claim("w1", 30)
+        engine.start("task-a", "w1", claim["lease_token"])
+        patch = "b" * 64
+        engine.return_task("task-a", "w1", claim["lease_token"], {"patch_sha256": patch, "artifact_refs": []})
+        receipt, public = signed_receipt(tmp_path, "task-a", patch)
+        engine.accept("task-a", receipt, public)
+        assert engine.get_task("task-a")["status"] == "ACCEPTED"
+    finally:
+        engine.close()
+
+
+def test_dependency_waits_for_signed_acceptance(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-b", ["task-a"])))
+        engine.add_task(save_contract(root, contract("task-a")))
+        assert engine.get_task("task-b")["status"] == "BLOCKED"
+        register(engine)
+        claim = engine.claim("w1", 30)
+        assert claim["task_id"] == "task-a"
+        engine.start("task-a", "w1", claim["lease_token"])
+        patch = "c" * 64
+        engine.return_task("task-a", "w1", claim["lease_token"], {"patch_sha256": patch})
+        receipt, public = signed_receipt(tmp_path, "task-a", patch)
+        engine.accept("task-a", receipt, public)
+        assert engine.get_task("task-b")["status"] == "READY"
+    finally:
+        engine.close()
+
+
+def test_overlapping_writes_prevent_parallel_claim(tmp_path):
+    engine, root = make_engine(tmp_path, 2)
+    try:
+        engine.add_task(save_contract(root, contract("task-a", write_paths=["src/shared.py"])))
+        engine.add_task(save_contract(root, contract("task-b", write_paths=["src/shared.py"])))
+        register(engine, "w1"); register(engine, "w2")
+        assert engine.claim("w1", 30) is not None
+        assert engine.claim("w2", 30) is None
+    finally:
+        engine.close()
+
+
+def test_expired_lease_requires_rollback_confirmation(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-a")))
+        register(engine, "w1"); register(engine, "w2")
+        engine.claim("w1", 30)
+        engine.connection.execute("UPDATE leases SET expires_at=0 WHERE task_id='task-a'")
+        assert engine.claim("w2", 30) is None
+        assert engine.get_task("task-a")["status"] == "EXPIRED"
+        with pytest.raises(HiveError, match="rollback"):
+            engine.recover("task-a", False, "not yet rolled back")
+        engine.recover("task-a", True, "workspace restored and process stopped")
+        assert engine.get_task("task-a")["status"] == "READY"
+    finally:
+        engine.close()
+
+
+def test_cancellation_requires_worker_ack(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-a"))); register(engine)
+        claim = engine.claim("w1", 30)
+        engine.start("task-a", "w1", claim["lease_token"])
+        engine.cancel("task-a", "operator stop")
+        assert engine.heartbeat("task-a", "w1", claim["lease_token"])["cancel_requested"]
+        engine.acknowledge_cancel("task-a", "w1", claim["lease_token"])
+        assert engine.get_task("task-a")["status"] == "CANCELLED"
+    finally:
+        engine.close()
+
+
+def test_rejects_invalid_lease_token(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-a"))); register(engine); engine.claim("w1", 30)
+        with pytest.raises(HiveError, match="token"):
+            engine.start("task-a", "w1", "wrong-token")
+    finally:
+        engine.close()
+
+
+def test_rejects_dependency_cycle(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-a", ["task-b"])))
+        with pytest.raises(HiveError, match="cycle"):
+            engine.add_task(save_contract(root, contract("task-b", ["task-a"])))
+        with pytest.raises(HiveError, match="unknown task"):
+            engine.get_task("task-b")
+    finally:
+        engine.close()
+
+
+def test_missing_contract_validator_fails_closed(tmp_path, monkeypatch):
+    import zerg_hive.engine as module
+    engine, root = make_engine(tmp_path)
+    try:
+        monkeypatch.setattr(module, "validate_contract_file", None)
+        with pytest.raises(HiveError, match="fails closed"):
+            engine.add_task(save_contract(root, contract("task-a")))
+    finally:
+        engine.close()
+
+
+def test_worker_registration_cannot_change_during_active_lease(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-a"))); register(engine); engine.claim("w1", 30)
+        with pytest.raises(HiveError, match="active lease"):
+            engine.register_worker("w1", "reviewer", "other-adapter")
+    finally:
+        engine.close()
+
+
+def test_bad_receipt_signature_rejected(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-a"))); register(engine)
+        claim = engine.claim("w1", 30); engine.start("task-a", "w1", claim["lease_token"])
+        patch = "d" * 64
+        engine.return_task("task-a", "w1", claim["lease_token"], {"patch_sha256": patch})
+        receipt, public = signed_receipt(tmp_path, "task-a", patch)
+        data = json.loads(receipt.read_text()); data["status"] = "REJECTED"; receipt.write_text(json.dumps(data))
+        with pytest.raises(HiveError, match="signature rejected"):
+            engine.accept("task-a", receipt, public)
+        assert engine.get_task("task-a")["status"] == "REVIEW_PENDING"
+    finally:
+        engine.close()
+
+
+def test_runtime_contract_v02_and_required_gate(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, runtime_contract("task-v2"))); register(engine)
+        claim = engine.claim("w1", 30); assert claim["task_id"] == "task-v2"
+        engine.start("task-v2", "w1", claim["lease_token"])
+        patch = "e" * 64
+        engine.return_task("task-v2", "w1", claim["lease_token"], {"patch_sha256": patch})
+        receipt, public = signed_receipt(tmp_path, "task-v2", patch, gate_id="unit")
+        engine.accept("task-v2", receipt, public)
+        assert engine.get_task("task-v2")["status"] == "ACCEPTED"
+    finally:
+        engine.close()
+
+
+def test_write_traversal_rejected_before_lease(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-escape", write_paths=["../outside.txt"])))
+        register(engine)
+        with pytest.raises(HiveError, match="unsafe"):
+            engine.claim("w1", 30)
+        assert engine.get_task("task-escape")["status"] == "READY"
+    finally:
+        engine.close()
+
+
+def test_symlink_escape_rejected_before_lease(tmp_path):
+    engine, root = make_engine(tmp_path)
+    outside = tmp_path / "outside"; outside.mkdir()
+    try:
+        try:
+            (root / "escape").symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pytest.skip("symlink creation unavailable")
+        engine.add_task(save_contract(root, contract("task-link", write_paths=["escape/file.py"])))
+        register(engine)
+        with pytest.raises(HiveError, match="symlink"):
+            engine.claim("w1", 30)
+    finally:
+        engine.close()
+
+
+def test_v02_receipt_exit_code_must_match_gate(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, runtime_contract("task-v2"))); register(engine)
+        claim = engine.claim("w1", 30); engine.start("task-v2", "w1", claim["lease_token"])
+        patch = "f" * 64
+        engine.return_task("task-v2", "w1", claim["lease_token"], {"patch_sha256": patch})
+        receipt, public = signed_receipt(tmp_path, "task-v2", patch, gate_id="unit", exit_code=1)
+        with pytest.raises(HiveError, match="exit code violates"):
+            engine.accept("task-v2", receipt, public)
+    finally:
+        engine.close()
+
+
+def test_global_concurrency_limit(tmp_path):
+    engine, root = make_engine(tmp_path, 1)
+    try:
+        engine.add_task(save_contract(root, contract("task-a", write_paths=["src/a.py"])))
+        engine.add_task(save_contract(root, contract("task-b", write_paths=["src/b.py"])))
+        register(engine, "w1"); register(engine, "w2")
+        assert engine.claim("w1", 30) is not None
+        assert engine.claim("w2", 30) is None
+    finally:
+        engine.close()
+
+
+def test_operator_rejection_and_recovery(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-a"))); register(engine)
+        claim = engine.claim("w1", 30); engine.start("task-a", "w1", claim["lease_token"])
+        engine.return_task("task-a", "w1", claim["lease_token"], {"patch_sha256": "9" * 64})
+        engine.reject("task-a", "review found missing regression test")
+        with pytest.raises(HiveError, match="rollback"):
+            engine.recover("task-a", False, "not confirmed")
+        engine.recover("task-a", True, "workspace reset and process stopped")
+        assert engine.get_task("task-a")["status"] == "READY"
+    finally:
+        engine.close()
+
+
+def test_separate_scheduler_connections_cannot_double_claim(tmp_path):
+    engine, root = make_engine(tmp_path)
+    database = tmp_path / "hive.sqlite3"
+    try:
+        engine.add_task(save_contract(root, contract("task-a")))
+        register(engine, "w1"); register(engine, "w2")
+        def claim(worker_id):
+            connection = HiveEngine(database)
+            try:
+                return connection.claim(worker_id, 30)
+            finally:
+                connection.close()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(claim, ["w1", "w2"]))
+        assert sum(result is not None for result in results) == 1
+    finally:
+        engine.close()
