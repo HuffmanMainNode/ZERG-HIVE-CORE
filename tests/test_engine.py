@@ -66,7 +66,7 @@ def signed_receipt(tmp_path: Path, task_id: str, patch_hash: str, gate_id="pytes
         "schema_version": "0.1.0", "receipt_id": str(uuid.uuid4()), "contract_id": task_id,
         "patch_sha256": patch_hash, "status": "VERIFIED", "verified_at": "2026-12-17T00:00:00Z",
         "verifier_id": "independent-reviewer",
-        "gate_results": gate_results or [{"gate_id": gate_id, "passed": exit_code == 0, "exit_code": exit_code, "output_sha256": "a" * 64}],
+        "gate_results": gate_results or [{"gate_id": gate_id, "passed": exit_code == 0, "exit_code": exit_code, "output_sha256": "a" * 64, "stdout_sha256": "b" * 64, "stderr_sha256": "c" * 64}],
         "signature_algorithm": "Ed25519", "signing_key_id": hashlib.sha256(der).hexdigest(),
     }
     receipt = dict(unsigned)
@@ -330,8 +330,8 @@ def test_optional_gate_failure_does_not_block_acceptance(tmp_path: Path):
         patch = "a" * 64
         engine.return_task("task-optional", "w1", claim["lease_token"], {"patch_sha256": patch})
         receipt, public = signed_receipt(tmp_path, "task-optional", patch, gate_results=[
-            {"gate_id": "unit", "passed": True, "exit_code": 0, "output_sha256": "b" * 64},
-            {"gate_id": "style", "passed": False, "exit_code": 2, "output_sha256": "c" * 64},
+            {"gate_id": "unit", "passed": True, "exit_code": 0, "output_sha256": "b" * 64, "stdout_sha256": "d" * 64, "stderr_sha256": "e" * 64},
+            {"gate_id": "style", "passed": False, "exit_code": 2, "output_sha256": "c" * 64, "stdout_sha256": "f" * 64, "stderr_sha256": "1" * 64},
         ])
         engine.accept("task-optional", receipt, public)
         assert engine.get_task("task-optional")["status"] == "ACCEPTED"
