@@ -22,10 +22,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 try:
     from zerg_contracts.validation import ContractError as ContractValidationError
     from zerg_contracts.validation import validate_file as validate_contract_file
+    from zerg_contracts.validation import validate_receipt_file
     from zerg_contracts.conflicts import check_conflicts as check_contract_conflicts
 except ImportError:
     ContractValidationError = Exception
     validate_contract_file = None
+    validate_receipt_file = None
     check_contract_conflicts = None
 
 
@@ -398,10 +400,14 @@ class HiveEngine:
             self._event(task_id, "TASK_RETURNED", worker_id, {"patch_sha256": digest})
 
     def accept(self, task_id: str, receipt_path: str | Path, public_key_path: str | Path, actor: str = "operator") -> None:
+        if not callable(validate_receipt_file):
+            raise HiveError("canonical verification receipt validator is unavailable; acceptance fails closed")
         try:
-            receipt = json.loads(Path(receipt_path).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise HiveError(f"cannot read verification receipt: {exc}") from exc
+            receipt, schema_errors = validate_receipt_file(receipt_path)
+        except ContractValidationError as exc:
+            raise HiveError(f"verification receipt schema validation failed: {exc}") from exc
+        if schema_errors:
+            raise HiveError(f"verification receipt schema validation failed: {schema_errors[0]}")
         if not isinstance(receipt, dict):
             raise HiveError("verification receipt must be an object")
         required_fields = {
