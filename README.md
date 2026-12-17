@@ -29,7 +29,7 @@ A claim returns the contract, a one-time lease token, a lease ID, and expiry. On
 
 ## Acceptance and recovery
 
-Returned tasks enter REVIEW_PENDING. They become ACCEPTED only when an Ed25519-signed verification receipt matches the task ID and patch digest, its signing-key fingerprint matches the supplied public key, and every required contract gate is present and successful. The worker cannot accept its own result.
+Returned tasks enter REVIEW_PENDING. They become ACCEPTED only when an Ed25519-signed verification receipt matches the task ID and patch digest, its signing-key fingerprint matches the supplied public key, and every required contract gate is present and successful. The worker cannot accept its own result. Hive validates receipt structure against the packaged canonical schema in ZERG-TASK-CONTRACTS before checking the Ed25519 signature.
 
 Expired leases become EXPIRED, not automatically requeued. Recovery requires explicit operator confirmation that the process has stopped and the workspace has been rolled back. Cancellation is cooperative: workers receive the cancellation request on heartbeat and must acknowledge only after stopping.
 
