@@ -71,3 +71,10 @@ Hive Core coordinates enforcement but cannot replace OS isolation. Process, file
 ## Current status
 
 Architecture and interface definition stage. No production scheduler, runtime adapter, distributed coordination service, or tested recovery engine is claimed. Implementations must publish executable tests and adapter conformance evidence.
+## Machine-readable orchestration assets
+
+- [Worker registration schema](schemas/worker-registration.schema.json).
+- [Task state event schema](schemas/task-state-event.schema.json).
+- [Worker registration example](examples/worker-registration.example.json).
+- [Task state event example](examples/task-state-event.example.json).
+- [Architecture](docs/ARCHITECTURE.md), [repository descriptor](zerg-repository.json), [agent contract](AGENTS.md), and [LLM index](llms.txt).
