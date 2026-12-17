@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HuffmanMainNode/task-state-event/blob/main/schemas/task-state-event.schema.json",
+  "title": "task-state-event",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attempt_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "from_state": {
+      "enum": [
+        "DRAFT",
+        "VALIDATED",
+        "BLOCKED",
+        "READY",
+        "ADMITTED",
+        "DISPATCHED",
+        "RUNNING",
+        "CHECKPOINTED",
+        "RETURNED",
+        "REVIEW_PENDING",
+        "VERIFIED",
+        "ACCEPTED",
+        "REJECTED",
+        "CANCEL_REQUESTED",
+        "CANCELLED",
+        "FAILED",
+        "EXPIRED"
+      ]
+    },
+    "to_state": {
+      "enum": [
+        "DRAFT",
+        "VALIDATED",
+        "BLOCKED",
+        "READY",
+        "ADMITTED",
+        "DISPATCHED",
+        "RUNNING",
+        "CHECKPOINTED",
+        "RETURNED",
+        "REVIEW_PENDING",
+        "VERIFIED",
+        "ACCEPTED",
+        "REJECTED",
+        "CANCEL_REQUESTED",
+        "CANCELLED",
+        "FAILED",
+        "EXPIRED"
+      ]
+    },
+    "actor_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "required": [
+    "event_id",
+    "task_id",
+    "attempt_id",
+    "to_state",
+    "actor_id",
+    "occurred_at",
+    "reason"
+  ]
+}
