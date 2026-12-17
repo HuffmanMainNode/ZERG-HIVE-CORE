@@ -83,9 +83,13 @@
     },
     "metadata": {
       "type": "object"
+    },
+    "schema_version": {
+      "const": "0.1.0"
     }
   },
   "required": [
+    "schema_version",
     "worker_id",
     "role",
     "runtime",
