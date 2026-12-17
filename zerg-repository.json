@@ -31,7 +31,8 @@
     "hosted_ci": "passed",
     "worker_execution_adapter": "not_implemented",
     "os_sandbox_integration": "not_implemented",
-    "independent_verifier": "not_implemented"
+    "independent_verifier": "not_implemented",
+    "canonical_receipt_schema_validation": "implemented and tested"
   },
   "related_repositories": [
     {
