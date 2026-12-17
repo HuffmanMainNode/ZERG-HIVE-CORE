@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/HuffmanMainNode/task-state-event/blob/main/schemas/task-state-event.schema.json",
+  "$id": "https://raw.githubusercontent.com/HuffmanMainNode/ZERG-HIVE-CORE/main/schemas/task-state-event.schema.json",
   "title": "task-state-event",
   "type": "object",
   "additionalProperties": false,
