@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0.0",
+  "ecosystem": "Zerg Coding",
+  "repository": "ZERG-HIVE-CORE",
+  "canonical_url": "https://github.com/HuffmanMainNode/ZERG-HIVE-CORE",
+  "owner": "HuffmanMainNode",
+  "visibility": "public",
+  "role": "local_orchestration_and_coordination_engine",
+  "capability_status": "architecture_and_interface_definition",
+  "summary": "Task graph, worker registry, scheduling, leases, dispatch, conflict handling, cancellation, and recovery coordination.",
+  "provides": [
+    "task_scheduling_model",
+    "worker_registry_model",
+    "lease_lifecycle",
+    "dispatch_contract",
+    "cancellation_and_recovery_model"
+  ],
+  "consumes": [
+    "validated_task_contracts",
+    "resource_admission",
+    "workspace_handles",
+    "runtime_adapter_capabilities"
+  ],
+  "related_repositories": [
+    {
+      "name": "ZERG-TASK-CONTRACTS",
+      "url": "https://github.com/HuffmanMainNode/ZERG-TASK-CONTRACTS"
+    },
+    {
+      "name": "ZERG-WORKER-KIT",
+      "url": "https://github.com/HuffmanMainNode/ZERG-WORKER-KIT"
+    },
+    {
+      "name": "ZERG-SAFE-WORKSPACES",
+      "url": "https://github.com/HuffmanMainNode/ZERG-SAFE-WORKSPACES"
+    },
+    {
+      "name": "ZERG-RESOURCE-GOVERNOR",
+      "url": "https://github.com/HuffmanMainNode/ZERG-RESOURCE-GOVERNOR"
+    },
+    {
+      "name": "ZERG-OBSERVATORY",
+      "url": "https://github.com/HuffmanMainNode/ZERG-OBSERVATORY"
+    },
+    {
+      "name": "ZERG-AGENT-CONTINUITY-CENTER",
+      "url": "https://github.com/HuffmanMainNode/ZERG-AGENT-CONTINUITY-CENTER"
+    }
+  ],
+  "invariants": [
+    "dispatch_requires_contract_validation",
+    "permission_enforcement_required",
+    "bounded_retries",
+    "no_silent_side_effect_replay"
+  ],
+  "agent_entrypoints": [
+    "README.md",
+    "AGENTS.md",
+    "llms.txt",
+    "docs/ARCHITECTURE.md"
+  ],
+  "status_vocabulary": [
+    "PROPOSED",
+    "SPECIFIED",
+    "IMPLEMENTED",
+    "TESTED",
+    "RELEASED"
+  ],
+  "notes": [
+    "This descriptor is descriptive metadata, not an authorization grant.",
+    "Actual implementation and test status must be verified from source and evidence."
+  ]
+}
