@@ -1,0 +1,31 @@
+name: Hive Core scheduler tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Fetch canonical contract engine
+        run: git clone --depth 1 https://github.com/HuffmanMainNode/ZERG-TASK-CONTRACTS.git ../ZERG-TASK-CONTRACTS
+      - name: Install contract engine and Hive
+        run: |
+          python -m pip install ../ZERG-TASK-CONTRACTS
+          python -m pip install ".[test]"
+      - name: Run scheduler tests
+        run: python -m pytest -q
+      - name: Verify CLI entrypoint
+        run: zerg-hive --help
