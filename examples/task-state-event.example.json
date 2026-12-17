@@ -8,5 +8,6 @@
   "occurred_at": "2026-12-17T00:00:00Z",
   "reason": "Synthetic admission fixture.",
   "correlation_id": "example-correlation-01",
-  "evidence_refs": []
+  "evidence_refs": [],
+  "schema_version": "0.1.0"
 }
