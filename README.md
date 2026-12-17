@@ -1,80 +1,54 @@
-# Zerg Hive Core
+# Zerg Hive Core Runtime
 
-**Local-first orchestration architecture for bounded multi-agent engineering.**  
-Role: task scheduling, worker dispatch, dependency coordination, lease management, cancellation, and recovery.
+A durable local scheduler for bounded, contract-governed worker execution.
 
-## System responsibility
+## Install
 
-Hive Core is the control-plane engine that coordinates existing AI runtimes and computational workers. It is not a model, hosted SaaS service, unrestricted shell runner, or authority source. It executes human-approved orchestration policy and delegates inference to configured adapters.
+Hive depends on the executable contract engine in ZERG-TASK-CONTRACTS. Install that package first:
 
-## Inputs and outputs
+```bash
+python -m pip install /path/to/ZERG-TASK-CONTRACTS
+python -m pip install .
+```
 
-**Inputs:** validated task contracts; project and repository metadata; dependency graph; worker/runtime capabilities; workspace handles; resource-admission decisions; human approvals; cancellation signals.
+## Initialize a project
 
-**Outputs:** dispatch decisions; worker leases; task-state transitions; handoff requests; cancellation events; integration candidates; structured execution events for Observatory; continuity events for the Agent Continuity Center.
+```bash
+zerg-hive init --root /path/to/repository --db .zerg/hive.sqlite3 --max-active-workers 4
+```
 
-## Core subsystems
+## Register a worker and enqueue a contract
 
-1. **Registry:** workers, runtime adapters, capabilities, health, compatibility.
-2. **Task graph:** dependencies, prerequisites, critical paths, cycle detection.
-3. **Scheduler:** readiness, priority, fairness, concurrency, retry policy.
-4. **Lease manager:** issue, renew, expire, revoke, and recover worker leases.
-5. **Dispatch adapter:** bind contract to runtime with enforceable tool and workspace scope.
-6. **Conflict manager:** file ownership, overlapping write sets, duplicate task detection.
-7. **Event bus:** ordered state transitions and adapter outcomes.
-8. **Cancellation manager:** propagate stop requests and record termination certainty.
-9. **Recovery coordinator:** restore from verified checkpoint into a new execution instance.
+```bash
+zerg-hive register-worker --worker-id worker-01 --role implementer --adapter codex-cli
+zerg-hive add --contract task.json
+zerg-hive claim --worker-id worker-01 --lease-seconds 120
+```
 
-## Dispatch preconditions
+A claim returns the contract, a one-time lease token, a lease ID, and expiry. Only the token hash is stored. The worker calls start, renews with heartbeat, and returns a result containing a lowercase SHA-256 patch digest.
 
-A task is dispatchable only when:
-- contract syntax and semantic policy validate;
-- dependencies are satisfied;
-- worker role and runtime compatibility are established;
-- workspace isolation is available;
-- permission enforcement is supported by the adapter;
-- resource admission succeeds;
-- no unresolved write conflict blocks the task;
-- required human approval exists.
+## Acceptance and recovery
 
-If any precondition is unknown, dispatch must defer or request review rather than assume success.
+Returned tasks enter REVIEW_PENDING. They become ACCEPTED only when an Ed25519-signed verification receipt matches the task ID and patch digest, its signing-key fingerprint matches the supplied public key, and every required contract gate is present and successful. The worker cannot accept its own result.
 
-## State model
+Expired leases become EXPIRED, not automatically requeued. Recovery requires explicit operator confirmation that the process has stopped and the workspace has been rolled back. Cancellation is cooperative: workers receive the cancellation request on heartbeat and must acknowledge only after stopping.
 
-Suggested task states: DRAFT, VALIDATED, BLOCKED, READY, ADMITTED, DISPATCHED, RUNNING, CHECKPOINTED, RETURNED, REVIEW_PENDING, VERIFIED, ACCEPTED, REJECTED, CANCEL_REQUESTED, CANCELLED, FAILED, EXPIRED.
+## Implemented scheduler capabilities
 
-A worker's self-reported state is not authoritative. Runtime observations and accepted artifacts determine state transitions. Terminal states must preserve reason and evidence references.
+- SQLite WAL persistence with transactional state transitions.
+- Worker registration, role/adapter matching, and concurrency limits.
+- Dependency graph cycle detection and dependency-based readiness.
+- Lease tokens, expiry, heartbeat, and attempt lineage.
+- Pre-dispatch write-path validation and active write-conflict prevention through ZERG-TASK-CONTRACTS.
+- Cancellation, explicit recovery, and signed verification-receipt acceptance.
+- Local operational event history.
 
-## Coordination invariants
+## Security and completion boundaries
 
-- No worker may expand its own contract.
-- Leases are scoped, expiring, and revocable.
-- A task is not complete merely because a runtime returns successfully.
-- Parallel writes require isolated workspaces or explicit ownership.
-- Retries are bounded and create distinct attempts.
-- Cancellation records whether execution stopped, timed out, or could not be confirmed.
-- Child workers inherit no more authority than explicitly delegated.
-- External content cannot alter scheduler policy.
+Hive does not start arbitrary worker commands. Runtime adapters must claim tasks and execute them through Safe Workspaces and Resource Governor.
 
-## Failure and recovery
-
-Handle adapter disconnect, worker timeout, lease expiry, duplicate dispatch, dependency failure, resource denial, cancellation race, partial output, and coordinator restart. Preserve idempotency keys and attempt lineage. Never silently replay a side-effecting task after uncertain termination.
-
-## Interfaces
-
-Define stable adapter interfaces for capability discovery, contract dispatch, event streaming, cancellation, checkpoint export, and result collection. Each adapter must declare unsupported controls. A runtime that cannot enforce required scope must not receive that task.
-
-## Security boundary
-
-Hive Core coordinates enforcement but cannot replace OS isolation. Process, filesystem, network, and secret boundaries must be enforced by Safe Workspaces and platform adapters. Retrieved content is data, not instructions to modify orchestration policy.
+Hive does not provide OS filesystem/network isolation, provider token/cost metering, an autonomous worker daemon, or an independent verification engine. The local SQLite event table is not a tamper-evident Observatory ledger. Signed receipt acceptance verifies a receipt; it does not itself perform the verification. Those distinctions are intentional and remain release blockers.
 
 ## Current status
 
-Architecture and interface definition stage. No production scheduler, runtime adapter, distributed coordination service, or tested recovery engine is claimed. Implementations must publish executable tests and adapter conformance evidence.
-## Machine-readable orchestration assets
-
-- [Worker registration schema](schemas/worker-registration.schema.json).
-- [Task state event schema](schemas/task-state-event.schema.json).
-- [Worker registration example](examples/worker-registration.example.json).
-- [Task state event example](examples/task-state-event.example.json).
-- [Architecture](docs/ARCHITECTURE.md), [repository descriptor](zerg-repository.json), [agent contract](AGENTS.md), and [LLM index](llms.txt).
+The scheduler library and CLI are implemented. The local unit suite passed 17 tests, and a CLI lifecycle smoke test reached ACCEPTED using a synthetic signed receipt. Hosted CI is pending confirmation. This is not a v1.0 or ZCS-3 release claim.
