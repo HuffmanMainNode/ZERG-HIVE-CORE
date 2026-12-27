@@ -485,8 +485,11 @@ class HiveEngine:
                     expected = contract_gates.get(gate["gate_id"])
                     if expected is None:
                         raise HiveError(f"receipt contains unknown contract gate {gate['gate_id']}")
-                    if gate["exit_code"] not in expected["expected_exit_codes"]:
-                        raise HiveError(f"receipt exit code violates contract gate {gate['gate_id']}")
+                    if expected.get("required") is True and (
+                        not gate["passed"]
+                        or gate["exit_code"] not in expected["expected_exit_codes"]
+                    ):
+                        raise HiveError("required verification gate failed")
             elif any(gate["exit_code"] != 0 or not gate["passed"] for gate in gates):
                 raise HiveError("legacy contract receipt contains a failed verification gate")
             self.connection.execute(
