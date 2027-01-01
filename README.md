@@ -36,6 +36,7 @@ Expired leases become EXPIRED, not automatically requeued. Recovery requires exp
 
 - SQLite WAL persistence with transactional state transitions.
 - Worker registration, role/adapter matching, required-capability matching for Task Contract 0.2.0, and concurrency limits.
+- Queue aging adds one effective priority point per hour waited, reducing starvation of long-waiting lower-priority tasks; task ordering remains deterministic for a fixed queue state.
 - Dependency graph cycle detection and dependency-based readiness.
 - Lease tokens, expiry, heartbeat, and attempt lineage.
 - Pre-dispatch write-path validation and active write-conflict prevention through ZERG-TASK-CONTRACTS.
