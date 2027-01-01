@@ -250,9 +250,16 @@ class HiveEngine:
             ).fetchone()
             if active:
                 raise HiveError("cannot change a worker registration while it owns an active lease")
+            existing = self.connection.execute(
+                "SELECT principal_type FROM workers WHERE worker_id=?", (worker_id,)
+            ).fetchone()
+            if existing and existing["principal_type"] != principal_type:
+                raise HiveError(
+                    "principal_type is immutable for an existing worker_id; register a new identity"
+                )
             self.connection.execute(
                 "INSERT INTO workers(worker_id,principal_type,role,adapter_id,capabilities_json,status,max_concurrency,registered_at,last_seen_at) VALUES(?,?,?,?,?,?,?,?,?) "
-                "ON CONFLICT(worker_id) DO UPDATE SET principal_type=excluded.principal_type,role=excluded.role,adapter_id=excluded.adapter_id,capabilities_json=excluded.capabilities_json,status='AVAILABLE',max_concurrency=excluded.max_concurrency,last_seen_at=excluded.last_seen_at",
+                "ON CONFLICT(worker_id) DO UPDATE SET role=excluded.role,adapter_id=excluded.adapter_id,capabilities_json=excluded.capabilities_json,max_concurrency=excluded.max_concurrency,last_seen_at=excluded.last_seen_at",
                 (worker_id, principal_type, role, adapter_id, canonical_json(capabilities or []).decode(), "AVAILABLE", max_concurrency, utc_now(), utc_now()),
             )
             self._event(None, "WORKER_REGISTERED", worker_id, {"principal_type": principal_type, "role": role, "adapter_id": adapter_id, "max_concurrency": max_concurrency})
