@@ -527,3 +527,26 @@ def test_doctor_reports_stale_workers_and_capacity_without_remediation(tmp_path)
         assert engine.get_task("task-needs-worker")["status"] == "READY"
     finally:
         engine.close()
+
+
+def test_worker_roster_discloses_human_agent_and_service_principals(tmp_path):
+    engine, _ = make_engine(tmp_path)
+    try:
+        engine.register_worker("human-reviewer", "reviewer", "local", principal_type="human")
+        engine.register_worker("agent-coder", "implementer", "local", principal_type="agent")
+        engine.register_worker("ci-service", "verifier", "local", principal_type="service")
+        roster = {worker["worker_id"]: worker for worker in engine.list_workers()}
+        assert roster["human-reviewer"]["principal_type"] == "human"
+        assert roster["agent-coder"]["principal_type"] == "agent"
+        assert roster["ci-service"]["principal_type"] == "service"
+    finally:
+        engine.close()
+
+
+def test_worker_registration_rejects_unknown_principal_type(tmp_path):
+    engine, _ = make_engine(tmp_path)
+    try:
+        with pytest.raises(HiveError, match="principal_type"):
+            engine.register_worker("worker-x", "implementer", "local", principal_type="bot")
+    finally:
+        engine.close()
