@@ -14,6 +14,17 @@ def test_worker_state_cli_parses_cooldown():
     assert args.reason == "scheduled recovery interval"
 
 
+def test_worker_state_cli_parses_timed_cooldown():
+    args = build_parser().parse_args([
+        "worker-state",
+        "--worker-id", "worker-01",
+        "--state", "COOLDOWN",
+        "--reason", "scheduled rest",
+        "--cooldown-seconds", "900",
+    ])
+    assert args.cooldown_seconds == 900
+
+
 def test_worker_state_cli_rejects_unknown_state():
     parser = build_parser()
     try:
