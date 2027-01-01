@@ -351,3 +351,19 @@ def test_worker_must_have_all_required_task_capabilities(tmp_path):
         assert claim["task_id"] == "task-capability"
     finally:
         engine.close()
+
+
+def test_queue_aging_prevents_old_low_priority_task_starvation(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-aged")), priority=0)
+        engine.add_task(save_contract(root, contract("task-new-high")), priority=1)
+        engine.connection.execute(
+            "UPDATE tasks SET created_at=datetime('now','-2 days') WHERE task_id='task-aged'"
+        )
+        register(engine, "w1")
+        claim = engine.claim("w1", 30)
+        assert claim is not None
+        assert claim["task_id"] == "task-aged"
+    finally:
+        engine.close()
