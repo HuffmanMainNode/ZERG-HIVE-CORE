@@ -10,6 +10,10 @@ The Python package provides a SQLite WAL scheduler with transactional state chan
 
 Each concurrent caller opens its own HiveEngine database connection. SQLite BEGIN IMMEDIATE serializes claims so two independent scheduler connections cannot lease the same ready task.
 
+## Worker principal identity
+
+Worker registration distinguishes HUMAN, AGENT, and SERVICE principal types. The type is displayed in the roster and is immutable for a given worker ID; changing principal type requires a new worker identity. Re-registration updates worker metadata but preserves lifecycle state, so it cannot silently clear COOLDOWN or QUARANTINED. These labels are attribution metadata in the local scheduler, not cryptographic authentication. Identity proof, key binding, authorization, and revocation remain separate integration requirements.
+
 ## Worker lifecycle and cooldown
 
 Worker lifecycle states are explicit and operator-attributed. COOLDOWN can be indefinite (manual hold) or time-bounded. A time-bounded cooldown is reactivated on the next claim after its deadline and emits a completion event. The CLI bounds the configured duration to 1–86,400 seconds. MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED are not cleared by the cooldown timer. This is scheduling policy, not an adaptive health or fatigue model.
