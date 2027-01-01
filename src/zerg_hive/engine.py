@@ -330,8 +330,10 @@ class HiveEngine:
         with self.transaction():
             self._expire_leases(now)
             worker = self.connection.execute("SELECT * FROM workers WHERE worker_id=?", (worker_id,)).fetchone()
-            if not worker or worker["status"] not in ("AVAILABLE", "BUSY"):
-                raise HiveError(f"worker is not available: {worker_id}")
+            if not worker:
+                raise HiveError(f"unknown worker: {worker_id}")
+            if worker["status"] not in ("AVAILABLE", "BUSY"):
+                return None
             active = self.connection.execute(
                 "SELECT COUNT(*) FROM leases WHERE state IN ('LEASED','RUNNING') AND expires_at>?", (now,)
             ).fetchone()[0]
