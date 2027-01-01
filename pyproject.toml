@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "cryptography>=42,<47",
-    "zerg-contracts @ git+https://github.com/HuffmanMainNode/ZERG-TASK-CONTRACTS.git@66ab5bd2bb6061ddec71383ae2cc421de7789183",
+    "zerg-contracts @ git+https://github.com/HuffmanMainNode/ZERG-TASK-CONTRACTS.git@a31406f2755d4f83094865c42e5fbdba21cea0df",
 ]
 
 [project.optional-dependencies]
