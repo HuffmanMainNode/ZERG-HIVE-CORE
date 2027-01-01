@@ -76,6 +76,6 @@ zerg-hive add --db .zerg/hive.sqlite3 --contract tasks/research-task.contract.js
 zerg-hive status --db .zerg/hive.sqlite3
 ```
 
-The consumer-side integration test passed on the Linux/Windows Python 3.11–3.13 matrix ([run 53095824551](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53095824551)); the independent package, SBOM and checksum build passed ([run 53095824506](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53095824506)).
+The consumer-side integration test passed on the Linux/Windows Python 3.11–3.13 matrix ([run 53096026309](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53096026309)); the independent package, SBOM and checksum build passed ([run 53096025408](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53096025408)).
 
 This is queue admission only. Hive does not start a worker, execute commands, invoke a model, or grant runtime capabilities. Runtime adapters must separately enforce the contract through Safe Workspaces and Resource Governor.
