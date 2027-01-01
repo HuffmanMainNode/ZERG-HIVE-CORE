@@ -1,0 +1,29 @@
+from zerg_hive.cli import build_parser
+
+
+def test_worker_state_cli_parses_cooldown():
+    args = build_parser().parse_args([
+        "worker-state",
+        "--worker-id", "worker-01",
+        "--state", "COOLDOWN",
+        "--reason", "scheduled recovery interval",
+    ])
+    assert args.command == "worker-state"
+    assert args.worker_id == "worker-01"
+    assert args.state == "COOLDOWN"
+    assert args.reason == "scheduled recovery interval"
+
+
+def test_worker_state_cli_rejects_unknown_state():
+    parser = build_parser()
+    try:
+        parser.parse_args([
+            "worker-state",
+            "--worker-id", "worker-01",
+            "--state", "SMOKING",
+            "--reason", "invalid state",
+        ])
+    except SystemExit as exc:
+        assert exc.code == 2
+    else:
+        raise AssertionError("unsupported worker state was accepted")
