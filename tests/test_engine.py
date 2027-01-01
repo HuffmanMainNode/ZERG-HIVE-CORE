@@ -550,3 +550,34 @@ def test_worker_registration_rejects_unknown_principal_type(tmp_path):
             engine.register_worker("worker-x", "implementer", "local", principal_type="bot")
     finally:
         engine.close()
+
+
+def test_worker_principal_type_cannot_be_changed_by_reregistration(tmp_path):
+    engine, _ = make_engine(tmp_path)
+    try:
+        engine.register_worker("stable-agent", "implementer", "local", principal_type="agent")
+        with pytest.raises(HiveError, match="immutable"):
+            engine.register_worker("stable-agent", "reviewer", "local", principal_type="human")
+        worker = engine.list_workers()[0]
+        assert worker["principal_type"] == "agent"
+        assert worker["role"] == "implementer"
+    finally:
+        engine.close()
+
+
+def test_reregistration_does_not_clear_quarantine_or_cooldown(tmp_path):
+    engine, _ = make_engine(tmp_path)
+    try:
+        engine.register_worker("guarded-worker", "implementer", "local")
+        engine.set_worker_state("guarded-worker", "QUARANTINED", "integrity review")
+        engine.register_worker("guarded-worker", "implementer", "local", capabilities=["review"])
+        worker = engine.list_workers()[0]
+        assert worker["status"] == "QUARANTINED"
+
+        engine.set_worker_state("guarded-worker", "COOLDOWN", "operator rest")
+        engine.register_worker("guarded-worker", "implementer", "local")
+        worker = engine.list_workers()[0]
+        assert worker["status"] == "COOLDOWN"
+    finally:
+        engine.close()
+
