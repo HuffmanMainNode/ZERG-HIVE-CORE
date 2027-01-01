@@ -5,6 +5,9 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "principal_type": {
+      "enum": ["human", "agent", "service"]
+    },
     "worker_id": {
       "type": "string",
       "minLength": 1
@@ -64,6 +67,10 @@
         "REGISTERED",
         "AVAILABLE",
         "BUSY",
+        "COOLDOWN",
+        "MAINTENANCE",
+        "QUARANTINED",
+        "OFFLINE",
         "DRAINING",
         "UNAVAILABLE",
         "RETIRED"
