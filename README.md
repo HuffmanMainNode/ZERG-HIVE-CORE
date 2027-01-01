@@ -19,7 +19,9 @@ zerg-hive init --root /path/to/repository --db .zerg/hive.sqlite3 --max-active-w
 ## Register a worker and enqueue a contract
 
 ```bash
-zerg-hive register-worker --worker-id worker-01 --role implementer --adapter codex-cli
+zerg-hive register-worker --worker-id worker-01 --role implementer --adapter codex-cli --capabilities python.test,git.patch
+zerg-hive workers
+zerg-hive worker-state --worker-id worker-01 --state COOLDOWN --reason scheduled-recovery-interval
 zerg-hive add --contract task.json
 zerg-hive claim --worker-id worker-01 --lease-seconds 120
 ```
@@ -37,6 +39,8 @@ Expired leases become EXPIRED, not automatically requeued. Recovery requires exp
 - SQLite WAL persistence with transactional state transitions.
 - Worker registration, role/adapter matching, required-capability matching for Task Contract 0.2.0, and concurrency limits.
 - Queue aging adds one effective priority point per hour waited, reducing starvation of long-waiting lower-priority tasks; task ordering remains deterministic for a fixed queue state.
+- Worker lifecycle states include AVAILABLE, COOLDOWN, MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED. State changes require an operator reason and are rejected while the worker owns active leases.
+- Worker roster reports declared capabilities, active leases, concurrency limits, and currently available slots.
 - Dependency graph cycle detection and dependency-based readiness.
 - Lease tokens, expiry, heartbeat, and attempt lineage.
 - Pre-dispatch write-path validation and active write-conflict prevention through ZERG-TASK-CONTRACTS.
@@ -51,4 +55,4 @@ Hive does not provide OS filesystem/network isolation, provider token/cost meter
 
 ## Current status
 
-The scheduler library and CLI are implemented. Capability-aware dispatch for optional Task Contract 0.2.0 required_capabilities is in development and must pass the exact-head Linux/Windows CI matrix before it is considered verified. Worker capability declarations are operator-provided matching metadata, not proof of competence or permission. This is not a v1.0 or ZCS-3 release claim.
+The scheduler library and CLI are implemented. Capability-aware dispatch, queue aging, auditable worker lifecycle states, and roster utilization are under active development and must pass the exact-head Linux/Windows CI matrix before they are considered verified. Worker capability declarations are operator-provided matching metadata, not proof of competence or permission. This is not a v1.0 or ZCS-3 release claim.
