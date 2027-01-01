@@ -27,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--adapter", required=True)
     worker.add_argument("--capabilities", default="")
     worker.add_argument("--max-concurrency", type=int, default=1)
+    worker.add_argument("--principal-type", choices=["human", "agent", "service"], default="agent")
     worker_state = sub.add_parser("worker-state", help="change an idle worker lifecycle state")
     worker_state.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
     worker_state.add_argument("--worker-id", required=True)
@@ -101,7 +102,10 @@ def main(argv: list[str] | None = None) -> int:
                 result = engine.add_task(args.contract, args.priority)
             elif args.command == "register-worker":
                 caps = [item for item in args.capabilities.split(",") if item]
-                result = engine.register_worker(args.worker_id, args.role, args.adapter, caps, args.max_concurrency)
+                result = engine.register_worker(
+                    args.worker_id, args.role, args.adapter, caps,
+                    args.max_concurrency, args.principal_type,
+                )
             elif args.command == "worker-state":
                 result = engine.set_worker_state(
                     args.worker_id, args.state, args.reason,
