@@ -386,6 +386,59 @@ def test_worker_cooldown_blocks_dispatch_until_operator_reactivates(tmp_path):
         engine.close()
 
 
+def test_timed_worker_cooldown_expires_and_records_completion(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-after-timed-break")))
+        register(engine, "w1")
+        cooled = engine.set_worker_state(
+            "w1", "COOLDOWN", "scheduled rest interval", cooldown_seconds=60
+        )
+        assert cooled["status"] == "COOLDOWN"
+        assert cooled["cooldown_until"] is not None
+        assert engine.claim("w1", 30) is None
+
+        engine.connection.execute(
+            "UPDATE workers SET cooldown_until=? WHERE worker_id='w1'",
+            (time.time() - 1,),
+        )
+        claim = engine.claim("w1", 30)
+        assert claim is not None
+        worker = engine.list_workers()[0]
+        assert worker["status"] == "BUSY"
+        assert worker["cooldown_until"] is None
+        assert any(
+            event["event_type"] == "WORKER_COOLDOWN_COMPLETED"
+            for event in engine.list_events()
+        )
+    finally:
+        engine.close()
+
+
+def test_manual_cooldown_does_not_auto_resume(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-manual-break")))
+        register(engine, "w1")
+        engine.set_worker_state("w1", "COOLDOWN", "operator hold")
+        assert engine.claim("w1", 30) is None
+        assert engine.list_workers()[0]["status"] == "COOLDOWN"
+    finally:
+        engine.close()
+
+
+def test_cooldown_duration_is_bounded_and_state_specific(tmp_path):
+    engine, _ = make_engine(tmp_path)
+    try:
+        register(engine, "w1")
+        with pytest.raises(HiveError, match="between 1 and 86400"):
+            engine.set_worker_state("w1", "COOLDOWN", "bad duration", cooldown_seconds=0)
+        with pytest.raises(HiveError, match="only with COOLDOWN"):
+            engine.set_worker_state("w1", "AVAILABLE", "invalid duration", cooldown_seconds=5)
+    finally:
+        engine.close()
+
+
 def test_worker_state_cannot_change_while_lease_is_active(tmp_path):
     engine, root = make_engine(tmp_path)
     try:
@@ -451,6 +504,7 @@ def test_existing_worker_database_migrates_heartbeat_column(tmp_path):
         assert worker["worker_id"] == "w-legacy"
         assert worker["last_seen_at"]
         assert worker["health_state"] == "HEALTHY"
+        assert worker["cooldown_until"] is None
     finally:
         engine.close()
 
