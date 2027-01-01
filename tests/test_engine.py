@@ -453,3 +453,23 @@ def test_existing_worker_database_migrates_heartbeat_column(tmp_path):
         assert worker["health_state"] == "HEALTHY"
     finally:
         engine.close()
+
+
+def test_doctor_reports_stale_workers_and_capacity_without_remediation(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-needs-worker")))
+        register(engine, "w-stale")
+        engine.connection.execute(
+            "UPDATE workers SET last_seen_at=datetime('now','-10 minutes') WHERE worker_id='w-stale'"
+        )
+        report = engine.diagnostics()
+        assert report["worker_health"]["STALE"] == 1
+        assert report["task_states"]["READY"] == 1
+        codes = {item["code"] for item in report["attention"]}
+        assert "STALE_WORKER" in codes
+        assert "READY_TASKS_WITHOUT_HEALTHY_CAPACITY" in codes
+        assert report["automatic_remediation"] is False
+        assert engine.get_task("task-needs-worker")["status"] == "READY"
+    finally:
+        engine.close()
