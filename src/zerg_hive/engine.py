@@ -81,7 +81,8 @@ class HiveEngine:
         CREATE TABLE IF NOT EXISTS workers(
             worker_id TEXT PRIMARY KEY, role TEXT NOT NULL, adapter_id TEXT NOT NULL,
             capabilities_json TEXT NOT NULL, status TEXT NOT NULL,
-            max_concurrency INTEGER NOT NULL CHECK(max_concurrency > 0), registered_at TEXT NOT NULL
+            max_concurrency INTEGER NOT NULL CHECK(max_concurrency > 0), registered_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS tasks(
             task_id TEXT PRIMARY KEY, contract_version TEXT NOT NULL, contract_json TEXT NOT NULL,
@@ -105,6 +106,13 @@ class HiveEngine:
         CREATE INDEX IF NOT EXISTS idx_tasks_ready ON tasks(status,priority DESC,created_at);
         CREATE INDEX IF NOT EXISTS idx_leases_expiry ON leases(expires_at,state);
         """)
+        worker_columns = {
+            row["name"] for row in self.connection.execute("PRAGMA table_info(workers)")
+        }
+        if "last_seen_at" not in worker_columns:
+            self.connection.execute(
+                "ALTER TABLE workers ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT ''"
+            )
         if repository_root is not None:
             self.set_setting("repository_root", str(Path(repository_root).resolve(strict=True)))
 
@@ -231,12 +239,23 @@ class HiveEngine:
             if active:
                 raise HiveError("cannot change a worker registration while it owns an active lease")
             self.connection.execute(
-                "INSERT INTO workers(worker_id,role,adapter_id,capabilities_json,status,max_concurrency,registered_at) VALUES(?,?,?,?,?,?,?) "
-                "ON CONFLICT(worker_id) DO UPDATE SET role=excluded.role,adapter_id=excluded.adapter_id,capabilities_json=excluded.capabilities_json,status='AVAILABLE',max_concurrency=excluded.max_concurrency",
-                (worker_id, role, adapter_id, canonical_json(capabilities or []).decode(), "AVAILABLE", max_concurrency, utc_now()),
+                "INSERT INTO workers(worker_id,role,adapter_id,capabilities_json,status,max_concurrency,registered_at,last_seen_at) VALUES(?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(worker_id) DO UPDATE SET role=excluded.role,adapter_id=excluded.adapter_id,capabilities_json=excluded.capabilities_json,status='AVAILABLE',max_concurrency=excluded.max_concurrency,last_seen_at=excluded.last_seen_at",
+                (worker_id, role, adapter_id, canonical_json(capabilities or []).decode(), "AVAILABLE", max_concurrency, utc_now(), utc_now()),
             )
             self._event(None, "WORKER_REGISTERED", worker_id, {"role": role, "adapter_id": adapter_id, "max_concurrency": max_concurrency})
         return dict(self.connection.execute("SELECT * FROM workers WHERE worker_id=?", (worker_id,)).fetchone())
+
+    def worker_heartbeat(self, worker_id: str) -> dict[str, Any]:
+        now = utc_now()
+        with self.transaction():
+            cursor = self.connection.execute(
+                "UPDATE workers SET last_seen_at=? WHERE worker_id=?",
+                (now, worker_id),
+            )
+            if cursor.rowcount != 1:
+                raise HiveError(f"unknown worker: {worker_id}")
+        return {"worker_id": worker_id, "last_seen_at": now}
 
     def set_worker_state(
         self, worker_id: str, state: str, reason: str, actor: str = "operator"
@@ -609,7 +628,9 @@ class HiveEngine:
         rows = self.connection.execute(
             "SELECT w.*, "
             "(SELECT COUNT(*) FROM leases l WHERE l.worker_id=w.worker_id "
-            "AND l.state IN ('LEASED','RUNNING') AND l.expires_at>?) AS active_leases "
+            "AND l.state IN ('LEASED','RUNNING') AND l.expires_at>?) AS active_leases, "
+            "CASE WHEN w.last_seen_at='' THEN NULL "
+            "ELSE CAST((julianday('now') - julianday(w.last_seen_at)) * 86400 AS INTEGER) END AS heartbeat_age_seconds "
             "FROM workers w ORDER BY w.worker_id",
             (time.time(),),
         ).fetchall()
@@ -619,6 +640,10 @@ class HiveEngine:
             item["capabilities"] = json.loads(item.pop("capabilities_json"))
             item["max_concurrency"] = int(item["max_concurrency"])
             item["active_leases"] = int(item["active_leases"])
+            age = item["heartbeat_age_seconds"]
+            item["health_state"] = (
+                "UNKNOWN" if age is None else "STALE" if age > 120 else "HEALTHY"
+            )
             item["available_slots"] = max(
                 0, item["max_concurrency"] - item["active_leases"]
             ) if item["status"] in ("AVAILABLE", "BUSY") else 0
