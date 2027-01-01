@@ -323,6 +323,10 @@ class HiveEngine:
             ]
             for task in candidates:
                 contract = json.loads(task["contract_json"])
+                required_capabilities = contract.get("required_capabilities", [])
+                worker_capabilities = set(json.loads(worker["capabilities_json"]))
+                if not set(required_capabilities).issubset(worker_capabilities):
+                    continue
                 self._validate_write_paths(contract, root)
                 if any(self._conflict(contract, active_contract, root) for active_contract in active_contracts):
                     continue
