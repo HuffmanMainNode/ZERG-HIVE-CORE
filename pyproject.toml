@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 authors = [{ name = "HuffmanMainNode" }]
 dependencies = [
     "cryptography>=42,<47",
-    "zerg-contracts @ git+https://github.com/HuffmanMainNode/ZERG-TASK-CONTRACTS.git@a31406f2755d4f83094865c42e5fbdba21cea0df",
+    "zerg-contracts @ git+https://github.com/HuffmanMainNode/ZERG-TASK-CONTRACTS.git@7977fc7bb49efee489de031344c574e9549c1586",
 ]
 
 [project.optional-dependencies]
