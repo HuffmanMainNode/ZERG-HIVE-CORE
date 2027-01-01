@@ -30,7 +30,7 @@ def contract(task_id, dependencies=None, write_paths=None):
 def runtime_contract(task_id):
     return {
         "contract_version": "0.2.0", "contract_id": task_id, "parent_intent_id": None,
-        "objective": "Implement a bounded runtime task", "role": "implementer", "runtime_adapter": "codex-cli",
+        "objective": "Implement a bounded runtime task", "role": "implementer", "runtime_adapter": "codex-cli", "required_capabilities": ["python.test", "git.patch"],
         "dependencies": [], "allowed_read_paths": ["src"], "allowed_write_paths": [f"src/{task_id}.py"],
         "forbidden_paths": [".git", ".env"], "network_policy": {"mode": "deny_all", "allowlist": []},
         "budgets": {"max_wall_seconds": 60, "max_tokens_in": 1000, "max_tokens_out": 1000, "max_usd": 1.0, "max_spawned_children": 0},
@@ -52,8 +52,8 @@ def make_engine(tmp_path: Path, max_active=2):
     return engine, root
 
 
-def register(engine, worker_id="w1"):
-    engine.register_worker(worker_id, "implementer", "codex-cli")
+def register(engine, worker_id="w1", capabilities=None):
+    engine.register_worker(worker_id, "implementer", "codex-cli", capabilities=capabilities or [])
 
 
 def signed_receipt(tmp_path: Path, task_id: str, patch_hash: str, gate_id="pytest", exit_code=0, gate_results=None):
@@ -335,5 +335,19 @@ def test_optional_gate_failure_does_not_block_acceptance(tmp_path: Path):
         ])
         engine.accept("task-optional", receipt, public)
         assert engine.get_task("task-optional")["status"] == "ACCEPTED"
+    finally:
+        engine.close()
+
+
+def test_worker_must_have_all_required_task_capabilities(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, runtime_contract("task-capability")))
+        register(engine, "w-incomplete", ["python.test"])
+        register(engine, "w-qualified", ["python.test", "git.patch"])
+        assert engine.claim("w-incomplete", 30) is None
+        claim = engine.claim("w-qualified", 30)
+        assert claim is not None
+        assert claim["task_id"] == "task-capability"
     finally:
         engine.close()
