@@ -71,6 +71,8 @@ def build_parser() -> argparse.ArgumentParser:
     worker_heartbeat = sub.add_parser("worker-heartbeat", help="refresh a worker's local liveness timestamp")
     worker_heartbeat.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
     worker_heartbeat.add_argument("--worker-id", required=True)
+    doctor = sub.add_parser("doctor", help="diagnose worker health, queue state, and capacity")
+    doctor.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
     workers = sub.add_parser("workers", help="show worker health state and concurrency utilization")
     workers.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
     status = sub.add_parser("status")
@@ -122,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
                 engine.recover(args.task_id, args.rollback_confirmed, args.reason); result = {"recovered": True}
             elif args.command == "worker-heartbeat":
                 result = engine.worker_heartbeat(args.worker_id)
+            elif args.command == "doctor":
+                result = engine.diagnostics()
             elif args.command == "workers":
                 result = engine.list_workers()
             elif args.command == "status":
