@@ -79,7 +79,8 @@ class HiveEngine:
         self.connection.executescript("""
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS workers(
-            worker_id TEXT PRIMARY KEY, role TEXT NOT NULL, adapter_id TEXT NOT NULL,
+            worker_id TEXT PRIMARY KEY, principal_type TEXT NOT NULL DEFAULT 'agent',
+            role TEXT NOT NULL, adapter_id TEXT NOT NULL,
             capabilities_json TEXT NOT NULL, status TEXT NOT NULL,
             max_concurrency INTEGER NOT NULL CHECK(max_concurrency > 0), registered_at TEXT NOT NULL,
             last_seen_at TEXT NOT NULL DEFAULT '', cooldown_until REAL
@@ -112,6 +113,10 @@ class HiveEngine:
         if "last_seen_at" not in worker_columns:
             self.connection.execute(
                 "ALTER TABLE workers ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT ''"
+            )
+        if "principal_type" not in worker_columns:
+            self.connection.execute(
+                "ALTER TABLE workers ADD COLUMN principal_type TEXT NOT NULL DEFAULT 'agent'"
             )
         if "cooldown_until" not in worker_columns:
             self.connection.execute(
@@ -224,9 +229,12 @@ class HiveEngine:
             self.connection.execute("UPDATE tasks SET status=?,updated_at=? WHERE task_id=?", (status, utc_now(), row["task_id"]))
 
     def register_worker(self, worker_id: str, role: str, adapter_id: str,
-                        capabilities: list[str] | None = None, max_concurrency: int = 1) -> dict[str, Any]:
+                        capabilities: list[str] | None = None, max_concurrency: int = 1,
+                        principal_type: str = "agent") -> dict[str, Any]:
         if not worker_id or not role or not adapter_id or max_concurrency < 1:
             raise HiveError("worker identity, role, adapter, and positive concurrency are required")
+        if principal_type not in ("human", "agent", "service"):
+            raise HiveError("principal_type must be human, agent, or service")
         if capabilities is not None and (
             not isinstance(capabilities, list)
             or not all(isinstance(item, str) and item for item in capabilities)
@@ -243,11 +251,11 @@ class HiveEngine:
             if active:
                 raise HiveError("cannot change a worker registration while it owns an active lease")
             self.connection.execute(
-                "INSERT INTO workers(worker_id,role,adapter_id,capabilities_json,status,max_concurrency,registered_at,last_seen_at) VALUES(?,?,?,?,?,?,?,?) "
-                "ON CONFLICT(worker_id) DO UPDATE SET role=excluded.role,adapter_id=excluded.adapter_id,capabilities_json=excluded.capabilities_json,status='AVAILABLE',max_concurrency=excluded.max_concurrency,last_seen_at=excluded.last_seen_at",
-                (worker_id, role, adapter_id, canonical_json(capabilities or []).decode(), "AVAILABLE", max_concurrency, utc_now(), utc_now()),
+                "INSERT INTO workers(worker_id,principal_type,role,adapter_id,capabilities_json,status,max_concurrency,registered_at,last_seen_at) VALUES(?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(worker_id) DO UPDATE SET principal_type=excluded.principal_type,role=excluded.role,adapter_id=excluded.adapter_id,capabilities_json=excluded.capabilities_json,status='AVAILABLE',max_concurrency=excluded.max_concurrency,last_seen_at=excluded.last_seen_at",
+                (worker_id, principal_type, role, adapter_id, canonical_json(capabilities or []).decode(), "AVAILABLE", max_concurrency, utc_now(), utc_now()),
             )
-            self._event(None, "WORKER_REGISTERED", worker_id, {"role": role, "adapter_id": adapter_id, "max_concurrency": max_concurrency})
+            self._event(None, "WORKER_REGISTERED", worker_id, {"principal_type": principal_type, "role": role, "adapter_id": adapter_id, "max_concurrency": max_concurrency})
         return dict(self.connection.execute("SELECT * FROM workers WHERE worker_id=?", (worker_id,)).fetchone())
 
     def worker_heartbeat(self, worker_id: str) -> dict[str, Any]:
