@@ -60,3 +60,22 @@ Hive does not provide OS filesystem/network isolation, provider token/cost meter
 ## Current status
 
 The scheduler library and CLI are implemented. Capability-aware dispatch, hourly queue aging, auditable worker lifecycle states, worker roster/utilization, and CLI controls passed all six Linux/Windows Python 3.11–3.13 jobs on exact-head run [#53088340325](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53088340325). Cooldown and quarantine are operator-controlled lifecycle states; heartbeat-based stale detection is observational only, not a full health diagnosis or automatic recovery. Automated wellness scoring, adaptive workload policy, and independent competence verification are not implemented. Worker capability declarations are operator-provided matching metadata, not proof of competence or permission. This is not a v1.0 or ZCS-3 release claim.
+
+
+## Base Camp Rusty task admission
+
+The first cross-repository task path is now tested:
+
+1. Base Camp Rusty creates and validates task TOML.
+2. ZERG Task Contracts imports it with `zerg-contract import-rusty` and validates the JSON schema.
+3. Hive validates the contract again and admits it to the local SQLite queue with a durable event.
+
+```bash
+zerg-contract import-rusty tasks/research-task.toml --output tasks/research-task.contract.json
+zerg-hive add --db .zerg/hive.sqlite3 --contract tasks/research-task.contract.json --priority 3
+zerg-hive status --db .zerg/hive.sqlite3
+```
+
+The consumer-side integration test passed on the Linux/Windows Python 3.11–3.13 matrix ([run 53095610731](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53095610731)); the independent package, SBOM and checksum build passed ([run 53095610742](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53095610742)).
+
+This is queue admission only. Hive does not start a worker, execute commands, invoke a model, or grant runtime capabilities. Runtime adapters must separately enforce the contract through Safe Workspaces and Resource Governor.
