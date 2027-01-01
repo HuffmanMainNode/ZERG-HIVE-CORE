@@ -32,3 +32,9 @@ def test_worker_state_cli_rejects_unknown_state():
 def test_workers_command_is_available():
     args = build_parser().parse_args(["workers"])
     assert args.command == "workers"
+
+
+def test_worker_heartbeat_command_is_available():
+    args = build_parser().parse_args(["worker-heartbeat", "--worker-id", "worker-01"])
+    assert args.command == "worker-heartbeat"
+    assert args.worker_id == "worker-01"
