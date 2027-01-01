@@ -662,6 +662,60 @@ class HiveEngine:
     def list_tasks(self) -> list[dict[str, Any]]:
         return [self.get_task(row["task_id"]) for row in self.connection.execute("SELECT task_id FROM tasks ORDER BY created_at")]
 
+    def diagnostics(self) -> dict[str, Any]:
+        workers = self.list_workers()
+        tasks = self.list_tasks()
+        worker_states: dict[str, int] = {}
+        health_states: dict[str, int] = {}
+        task_states: dict[str, int] = {}
+        attention: list[dict[str, Any]] = []
+        for worker in workers:
+            state = worker["status"]
+            health = worker["health_state"]
+            worker_states[state] = worker_states.get(state, 0) + 1
+            health_states[health] = health_states.get(health, 0) + 1
+            if health == "STALE":
+                attention.append({
+                    "code": "STALE_WORKER",
+                    "worker_id": worker["worker_id"],
+                    "heartbeat_age_seconds": worker["heartbeat_age_seconds"],
+                })
+        for task in tasks:
+            state = task["status"]
+            task_states[state] = task_states.get(state, 0) + 1
+            if state == "EXPIRED":
+                attention.append({
+                    "code": "EXPIRED_TASK_REQUIRES_RECOVERY",
+                    "task_id": task["task_id"],
+                })
+        ready_count = task_states.get("READY", 0)
+        healthy_capacity = sum(
+            worker["available_slots"]
+            for worker in workers
+            if worker["health_state"] == "HEALTHY"
+        )
+        if ready_count and healthy_capacity == 0:
+            attention.append({
+                "code": "READY_TASKS_WITHOUT_HEALTHY_CAPACITY",
+                "ready_tasks": ready_count,
+            })
+        review_count = task_states.get("REVIEW_PENDING", 0)
+        if review_count:
+            attention.append({
+                "code": "REVIEW_BACKLOG",
+                "review_pending_tasks": review_count,
+            })
+        return {
+            "worker_count": len(workers),
+            "worker_states": worker_states,
+            "worker_health": health_states,
+            "task_states": task_states,
+            "active_leases": sum(worker["active_leases"] for worker in workers),
+            "available_slots": sum(worker["available_slots"] for worker in workers),
+            "attention": attention,
+            "automatic_remediation": False,
+        }
+
     def list_events(self, task_id: str | None = None) -> list[dict[str, Any]]:
         if task_id:
             rows = self.connection.execute("SELECT * FROM events WHERE task_id=? ORDER BY seq", (task_id,)).fetchall()
