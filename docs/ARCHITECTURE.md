@@ -33,3 +33,16 @@ Hive accepts only an Ed25519-signed receipt whose contract ID and patch digest m
 The current local SQLite events table records operational transitions but is not tamper-evident. Observatory integration is pending. Worker runtime adapters, autonomous daemon service, OS sandboxing, resource enforcement integration, and independent verification are not yet implemented here.
 
 A Git worktree is not a sandbox. A lease is not process termination. A signed receipt is not proof that the verifier itself is trustworthy unless its key and execution boundary are independently governed.
+
+
+## Worker organization and observability
+
+Worker registrations disclose a principal type: human, agent, or service. This is classification metadata, not authentication or proof of identity. Distributed identity, enrollment, trust, and authorization remain separate concerns.
+
+Workers declare capability identifiers. Task Contract 0.2.0 may require a set of capabilities; Hive checks that every required identifier is present before leasing. A declaration is not evidence of competence or permission. Hourly queue aging gives long-waiting tasks increasing effective priority to reduce starvation.
+
+Operator-controlled worker states include AVAILABLE, COOLDOWN, MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED. State changes require an auditable reason and are rejected while active leases remain. The worker roster reports capability declarations, active leases, concurrency limits, available slots, and heartbeat-derived HEALTHY/STALE/UNKNOWN liveness. The local worker-heartbeat API/CLI updates the liveness timestamp; Hive does not host a worker daemon.
+
+The doctor command provides a non-mutating diagnostic summary of worker health, queue state, capacity, expired tasks requiring recovery, and review backlog. It reports attention items only; it does not restart workers, modify tasks, or remediate automatically.
+
+These features improve local scheduling visibility and operator control. They do not implement automated wellness scoring, skill certification, autonomous cooldown scheduling, human identity verification, distributed worker trust, or remote worker management.
