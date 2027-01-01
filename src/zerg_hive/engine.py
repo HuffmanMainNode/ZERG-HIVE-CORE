@@ -603,6 +603,26 @@ class HiveEngine:
             self.connection.execute("UPDATE tasks SET status='READY',updated_at=?,last_reason=? WHERE task_id=?", (utc_now(), reason, task_id))
             self._event(task_id, "TASK_RECOVERED", actor, {"reason": reason, "rollback_confirmed": True})
 
+    def list_workers(self) -> list[dict[str, Any]]:
+        rows = self.connection.execute(
+            "SELECT w.*, "
+            "(SELECT COUNT(*) FROM leases l WHERE l.worker_id=w.worker_id "
+            "AND l.state IN ('LEASED','RUNNING') AND l.expires_at>?) AS active_leases "
+            "FROM workers w ORDER BY w.worker_id",
+            (time.time(),),
+        ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["capabilities"] = json.loads(item.pop("capabilities_json"))
+            item["max_concurrency"] = int(item["max_concurrency"])
+            item["active_leases"] = int(item["active_leases"])
+            item["available_slots"] = max(
+                0, item["max_concurrency"] - item["active_leases"]
+            ) if item["status"] in ("AVAILABLE", "BUSY") else 0
+            result.append(item)
+        return result
+
     def get_task(self, task_id: str) -> dict[str, Any]:
         row = self.connection.execute("SELECT * FROM tasks WHERE task_id=?", (task_id,)).fetchone()
         if not row:
