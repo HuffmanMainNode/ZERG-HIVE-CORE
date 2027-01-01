@@ -311,7 +311,8 @@ class HiveEngine:
                 return None
             self._refresh_readiness()
             candidates = self.connection.execute(
-                "SELECT * FROM tasks WHERE status='READY' AND role=? AND (adapter_id='*' OR adapter_id=?) ORDER BY priority DESC,created_at ASC",
+                "SELECT * FROM tasks WHERE status='READY' AND role=? AND (adapter_id='*' OR adapter_id=?) "
+                "ORDER BY (priority + CAST((julianday('now') - julianday(created_at)) * 24 AS INTEGER)) DESC,created_at ASC",
                 (worker["role"], worker["adapter_id"]),
             ).fetchall()
             active_contracts = [
