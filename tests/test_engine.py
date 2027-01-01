@@ -396,3 +396,21 @@ def test_worker_state_cannot_change_while_lease_is_active(tmp_path):
             engine.set_worker_state("w1", "QUARANTINED", "integrity alert")
     finally:
         engine.close()
+
+
+def test_worker_roster_reports_capacity_and_cooldown_state(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        register(engine, "w1", ["python.test", "git.patch"])
+        workers = engine.list_workers()
+        assert len(workers) == 1
+        assert workers[0]["worker_id"] == "w1"
+        assert workers[0]["capabilities"] == ["python.test", "git.patch"]
+        assert workers[0]["active_leases"] == 0
+        assert workers[0]["available_slots"] == 1
+        engine.set_worker_state("w1", "COOLDOWN", "scheduled break")
+        cooled = engine.list_workers()[0]
+        assert cooled["status"] == "COOLDOWN"
+        assert cooled["available_slots"] == 0
+    finally:
+        engine.close()
