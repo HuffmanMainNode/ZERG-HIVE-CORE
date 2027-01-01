@@ -68,6 +68,8 @@ def build_parser() -> argparse.ArgumentParser:
     recover.add_argument("--task-id", required=True)
     recover.add_argument("--rollback-confirmed", action="store_true")
     recover.add_argument("--reason", required=True)
+    workers = sub.add_parser("workers", help="show worker health state and concurrency utilization")
+    workers.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
     status = sub.add_parser("status")
     status.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
     events = sub.add_parser("events")
@@ -115,6 +117,8 @@ def main(argv: list[str] | None = None) -> int:
                 engine.acknowledge_cancel(args.task_id, args.worker_id, args.lease_token); result = {"cancelled": True}
             elif args.command == "recover":
                 engine.recover(args.task_id, args.rollback_confirmed, args.reason); result = {"recovered": True}
+            elif args.command == "workers":
+                result = engine.list_workers()
             elif args.command == "status":
                 result = engine.list_tasks()
             else:
