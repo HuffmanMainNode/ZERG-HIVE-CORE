@@ -21,6 +21,7 @@ zerg-hive init --root /path/to/repository --db .zerg/hive.sqlite3 --max-active-w
 ```bash
 zerg-hive register-worker --worker-id worker-01 --role implementer --adapter codex-cli --capabilities python.test,git.patch
 zerg-hive workers
+zerg-hive doctor
 zerg-hive worker-heartbeat --worker-id worker-01
 zerg-hive worker-state --worker-id worker-01 --state COOLDOWN --reason scheduled-recovery-interval
 zerg-hive add --contract task.json
@@ -42,6 +43,7 @@ Expired leases become EXPIRED, not automatically requeued. Recovery requires exp
 - Queue aging adds one effective priority point per hour waited, reducing starvation of long-waiting lower-priority tasks; task ordering remains deterministic for a fixed queue state.
 - Worker lifecycle states include AVAILABLE, COOLDOWN, MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED. State changes require an operator reason and are rejected while the worker owns active leases.
 - Worker roster reports declared capabilities, active leases, concurrency limits, available slots, and heartbeat-derived HEALTHY/STALE/UNKNOWN liveness. A worker must call worker-heartbeat periodically; the CLI does not itself host a daemon.
+- The non-mutating doctor report summarizes worker states, liveness, task states, active leases, capacity, stale workers, expired tasks, and review backlog. It reports attention items only; it does not restart workers, alter tasks, or remediate automatically.
 - Existing Hive databases are migrated to include worker liveness timestamps.
 - Dependency graph cycle detection and dependency-based readiness.
 - Lease tokens, expiry, heartbeat, and attempt lineage.
