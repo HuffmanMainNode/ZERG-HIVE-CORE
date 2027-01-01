@@ -27,6 +27,15 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--adapter", required=True)
     worker.add_argument("--capabilities", default="")
     worker.add_argument("--max-concurrency", type=int, default=1)
+    worker_state = sub.add_parser("worker-state", help="change an idle worker lifecycle state")
+    worker_state.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
+    worker_state.add_argument("--worker-id", required=True)
+    worker_state.add_argument(
+        "--state",
+        choices=["AVAILABLE", "COOLDOWN", "MAINTENANCE", "QUARANTINED", "OFFLINE", "DRAINING", "RETIRED"],
+        required=True,
+    )
+    worker_state.add_argument("--reason", required=True)
     claim = sub.add_parser("claim", help="claim the next compatible, conflict-free task")
     claim.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
     claim.add_argument("--worker-id", required=True)
@@ -85,6 +94,8 @@ def main(argv: list[str] | None = None) -> int:
             elif args.command == "register-worker":
                 caps = [item for item in args.capabilities.split(",") if item]
                 result = engine.register_worker(args.worker_id, args.role, args.adapter, caps, args.max_concurrency)
+            elif args.command == "worker-state":
+                result = engine.set_worker_state(args.worker_id, args.state, args.reason)
             elif args.command == "claim":
                 result = engine.claim(args.worker_id, args.lease_seconds)
             elif args.command == "start":
