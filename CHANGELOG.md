@@ -5,6 +5,9 @@ Repository change history. Entries here do not imply that a release has been pub
 ## Unreleased
 
 ### Added
+- Explicit human, agent, and service principal type in worker registration and roster output.
+- Immutable principal type per worker ID; re-registration cannot silently impersonate another principal type.
+- Re-registration preserves quarantine and cooldown lifecycle states instead of resetting workers to AVAILABLE.
 - Time-bounded worker cooldowns through `set_worker_state(..., cooldown_seconds=...)` and CLI `--cooldown-seconds`.
 - Automatic cooldown expiry on the next worker claim, with a `WORKER_COOLDOWN_COMPLETED` event.
 - Roster output for remaining cooldown time.
