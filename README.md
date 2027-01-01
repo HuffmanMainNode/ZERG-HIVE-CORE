@@ -35,7 +35,7 @@ Expired leases become EXPIRED, not automatically requeued. Recovery requires exp
 ## Implemented scheduler capabilities
 
 - SQLite WAL persistence with transactional state transitions.
-- Worker registration, role/adapter matching, and concurrency limits.
+- Worker registration, role/adapter matching, required-capability matching for Task Contract 0.2.0, and concurrency limits.
 - Dependency graph cycle detection and dependency-based readiness.
 - Lease tokens, expiry, heartbeat, and attempt lineage.
 - Pre-dispatch write-path validation and active write-conflict prevention through ZERG-TASK-CONTRACTS.
@@ -50,4 +50,4 @@ Hive does not provide OS filesystem/network isolation, provider token/cost meter
 
 ## Current status
 
-The scheduler library and CLI are implemented. The local unit suite passed 17 tests, and a CLI lifecycle smoke test reached ACCEPTED using a synthetic signed receipt. Hosted CI is pending confirmation. This is not a v1.0 or ZCS-3 release claim.
+The scheduler library and CLI are implemented. Capability-aware dispatch for optional Task Contract 0.2.0 required_capabilities is in development and must pass the exact-head Linux/Windows CI matrix before it is considered verified. Worker capability declarations are operator-provided matching metadata, not proof of competence or permission. This is not a v1.0 or ZCS-3 release claim.
