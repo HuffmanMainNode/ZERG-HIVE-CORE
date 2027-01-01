@@ -23,7 +23,7 @@ zerg-hive register-worker --worker-id worker-01 --role implementer --adapter cod
 zerg-hive workers
 zerg-hive doctor
 zerg-hive worker-heartbeat --worker-id worker-01
-zerg-hive worker-state --worker-id worker-01 --state COOLDOWN --reason scheduled-recovery-interval
+zerg-hive worker-state --worker-id worker-01 --state COOLDOWN --reason scheduled-recovery-interval --cooldown-seconds 900
 zerg-hive add --contract task.json
 zerg-hive claim --worker-id worker-01 --lease-seconds 120
 ```
@@ -41,7 +41,7 @@ Expired leases become EXPIRED, not automatically requeued. Recovery requires exp
 - SQLite WAL persistence with transactional state transitions.
 - Worker registration explicitly distinguishes human, agent, and service principals; role/adapter matching, required-capability matching for Task Contract 0.2.0, and concurrency limits.
 - Queue aging adds one effective priority point per hour waited, reducing starvation of long-waiting lower-priority tasks; task ordering remains deterministic for a fixed queue state.
-- Worker lifecycle states include AVAILABLE, COOLDOWN, MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED. State changes require an operator reason and are rejected while the worker owns active leases.
+- Worker lifecycle states include AVAILABLE, COOLDOWN, MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED. State changes require an operator reason and are rejected while the worker owns active leases. COOLDOWN may be manual (no automatic expiry) or time-bounded with `--cooldown-seconds` (1–86,400 seconds); the next claim after expiry reactivates the worker and records a completion event. Other lifecycle states are never auto-cleared by the cooldown timer.
 - Worker roster reports declared capabilities, active leases, concurrency limits, available slots, and heartbeat-derived HEALTHY/STALE/UNKNOWN liveness. A worker must call worker-heartbeat periodically; the CLI does not itself host a daemon.
 - The non-mutating doctor report summarizes worker states, liveness, task states, active leases, capacity, stale workers, expired tasks, and review backlog. It reports attention items only; it does not restart workers, alter tasks, or remediate automatically.
 - Existing Hive databases are migrated to include worker liveness timestamps.
