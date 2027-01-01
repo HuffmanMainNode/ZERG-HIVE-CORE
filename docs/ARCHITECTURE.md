@@ -6,9 +6,13 @@ Hive Core owns durable local orchestration state: task readiness, dependency gra
 
 ## Implemented local runtime
 
-The Python package provides a SQLite WAL scheduler with transactional state changes, worker registration, role/adapter matching, dependency cycle detection, lease issuance and heartbeat, expiration quarantine, manual recovery, pre-dispatch write-path checks, conflict prevention, and signed verification-receipt acceptance.
+The Python package provides a SQLite WAL scheduler with transactional state changes, worker registration, role/adapter and required-capability matching, per-worker/global concurrency limits, queue aging, worker heartbeat/roster diagnostics, manual or time-bounded cooldown, maintenance/quarantine/offline lifecycle states, dependency cycle detection, lease issuance and heartbeat, expiration quarantine, manual recovery, pre-dispatch write-path checks, conflict prevention, and signed verification-receipt acceptance.
 
 Each concurrent caller opens its own HiveEngine database connection. SQLite BEGIN IMMEDIATE serializes claims so two independent scheduler connections cannot lease the same ready task.
+
+## Worker lifecycle and cooldown
+
+Worker lifecycle states are explicit and operator-attributed. COOLDOWN can be indefinite (manual hold) or time-bounded. A time-bounded cooldown is reactivated on the next claim after its deadline and emits a completion event. The CLI bounds the configured duration to 1–86,400 seconds. MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED are not cleared by the cooldown timer. This is scheduling policy, not an adaptive health or fatigue model.
 
 ## Dispatch boundary
 
