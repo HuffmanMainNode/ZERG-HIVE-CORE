@@ -54,3 +54,14 @@ def test_worker_heartbeat_command_is_available():
 def test_doctor_command_is_available():
     args = build_parser().parse_args(["doctor"])
     assert args.command == "doctor"
+
+
+def test_register_worker_accepts_explicit_human_principal_type():
+    args = build_parser().parse_args([
+        "register-worker",
+        "--worker-id", "reviewer-01",
+        "--role", "reviewer",
+        "--adapter", "local",
+        "--principal-type", "human",
+    ])
+    assert args.principal_type == "human"
