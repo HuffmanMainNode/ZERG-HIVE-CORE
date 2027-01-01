@@ -38,3 +38,8 @@ def test_worker_heartbeat_command_is_available():
     args = build_parser().parse_args(["worker-heartbeat", "--worker-id", "worker-01"])
     assert args.command == "worker-heartbeat"
     assert args.worker_id == "worker-01"
+
+
+def test_doctor_command_is_available():
+    args = build_parser().parse_args(["doctor"])
+    assert args.command == "doctor"
