@@ -369,3 +369,30 @@ def test_queue_aging_prevents_old_low_priority_task_starvation(tmp_path):
         assert claim["task_id"] == "task-aged"
     finally:
         engine.close()
+
+
+def test_worker_cooldown_blocks_dispatch_until_operator_reactivates(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-after-break")))
+        register(engine, "w1")
+        cooled = engine.set_worker_state("w1", "COOLDOWN", "scheduled recovery interval")
+        assert cooled["status"] == "COOLDOWN"
+        assert engine.claim("w1", 30) is None
+        active = engine.set_worker_state("w1", "AVAILABLE", "cooldown complete")
+        assert active["status"] == "AVAILABLE"
+        assert engine.claim("w1", 30) is not None
+    finally:
+        engine.close()
+
+
+def test_worker_state_cannot_change_while_lease_is_active(tmp_path):
+    engine, root = make_engine(tmp_path)
+    try:
+        engine.add_task(save_contract(root, contract("task-active")))
+        register(engine, "w1")
+        engine.claim("w1", 30)
+        with pytest.raises(HiveError, match="active leases"):
+            engine.set_worker_state("w1", "QUARANTINED", "integrity alert")
+    finally:
+        engine.close()
