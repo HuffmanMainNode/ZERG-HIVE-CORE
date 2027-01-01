@@ -1,4 +1,5 @@
 {
+  "principal_type": "agent",
   "worker_id": "worker-example-reviewer-01",
   "display_name": "Example Reviewer",
   "role": "independent_reviewer",
