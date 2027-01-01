@@ -414,3 +414,42 @@ def test_worker_roster_reports_capacity_and_cooldown_state(tmp_path):
         assert cooled["available_slots"] == 0
     finally:
         engine.close()
+
+
+def test_worker_heartbeat_marks_stale_worker_healthy_again(tmp_path):
+    engine, _ = make_engine(tmp_path)
+    try:
+        register(engine, "w1")
+        assert engine.list_workers()[0]["health_state"] == "HEALTHY"
+        engine.connection.execute(
+            "UPDATE workers SET last_seen_at=datetime('now','-10 minutes') WHERE worker_id='w1'"
+        )
+        assert engine.list_workers()[0]["health_state"] == "STALE"
+        engine.worker_heartbeat("w1")
+        assert engine.list_workers()[0]["health_state"] == "HEALTHY"
+    finally:
+        engine.close()
+
+
+def test_existing_worker_database_migrates_heartbeat_column(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "legacy.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute(
+        "CREATE TABLE workers(worker_id TEXT PRIMARY KEY, role TEXT NOT NULL, "
+        "adapter_id TEXT NOT NULL, capabilities_json TEXT NOT NULL, status TEXT NOT NULL, "
+        "max_concurrency INTEGER NOT NULL, registered_at TEXT NOT NULL)"
+    )
+    connection.commit()
+    connection.close()
+
+    engine = HiveEngine(database, tmp_path)
+    try:
+        register(engine, "w-legacy")
+        worker = engine.list_workers()[0]
+        assert worker["worker_id"] == "w-legacy"
+        assert worker["last_seen_at"]
+        assert worker["health_state"] == "HEALTHY"
+    finally:
+        engine.close()
