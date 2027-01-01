@@ -27,3 +27,8 @@ def test_worker_state_cli_rejects_unknown_state():
         assert exc.code == 2
     else:
         raise AssertionError("unsupported worker state was accepted")
+
+
+def test_workers_command_is_available():
+    args = build_parser().parse_args(["workers"])
+    assert args.command == "workers"
