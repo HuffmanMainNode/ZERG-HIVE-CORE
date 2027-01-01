@@ -19,7 +19,7 @@ zerg-hive init --root /path/to/repository --db .zerg/hive.sqlite3 --max-active-w
 ## Register a worker and enqueue a contract
 
 ```bash
-zerg-hive register-worker --worker-id worker-01 --role implementer --adapter codex-cli --capabilities python.test,git.patch
+zerg-hive register-worker --worker-id worker-01 --role implementer --adapter codex-cli --principal-type agent --capabilities python.test,git.patch
 zerg-hive workers
 zerg-hive doctor
 zerg-hive worker-heartbeat --worker-id worker-01
@@ -39,7 +39,7 @@ Expired leases become EXPIRED, not automatically requeued. Recovery requires exp
 ## Implemented scheduler capabilities
 
 - SQLite WAL persistence with transactional state transitions.
-- Worker registration, role/adapter matching, required-capability matching for Task Contract 0.2.0, and concurrency limits.
+- Worker registration explicitly distinguishes human, agent, and service principals; role/adapter matching, required-capability matching for Task Contract 0.2.0, and concurrency limits.
 - Queue aging adds one effective priority point per hour waited, reducing starvation of long-waiting lower-priority tasks; task ordering remains deterministic for a fixed queue state.
 - Worker lifecycle states include AVAILABLE, COOLDOWN, MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED. State changes require an operator reason and are rejected while the worker owns active leases.
 - Worker roster reports declared capabilities, active leases, concurrency limits, available slots, and heartbeat-derived HEALTHY/STALE/UNKNOWN liveness. A worker must call worker-heartbeat periodically; the CLI does not itself host a daemon.
