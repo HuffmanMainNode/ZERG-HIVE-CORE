@@ -82,7 +82,7 @@ class HiveEngine:
             worker_id TEXT PRIMARY KEY, role TEXT NOT NULL, adapter_id TEXT NOT NULL,
             capabilities_json TEXT NOT NULL, status TEXT NOT NULL,
             max_concurrency INTEGER NOT NULL CHECK(max_concurrency > 0), registered_at TEXT NOT NULL,
-            last_seen_at TEXT NOT NULL DEFAULT ''
+            last_seen_at TEXT NOT NULL DEFAULT '', cooldown_until REAL
         );
         CREATE TABLE IF NOT EXISTS tasks(
             task_id TEXT PRIMARY KEY, contract_version TEXT NOT NULL, contract_json TEXT NOT NULL,
@@ -112,6 +112,10 @@ class HiveEngine:
         if "last_seen_at" not in worker_columns:
             self.connection.execute(
                 "ALTER TABLE workers ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT ''"
+            )
+        if "cooldown_until" not in worker_columns:
+            self.connection.execute(
+                "ALTER TABLE workers ADD COLUMN cooldown_until REAL"
             )
         if repository_root is not None:
             self.set_setting("repository_root", str(Path(repository_root).resolve(strict=True)))
@@ -258,7 +262,8 @@ class HiveEngine:
         return {"worker_id": worker_id, "last_seen_at": now}
 
     def set_worker_state(
-        self, worker_id: str, state: str, reason: str, actor: str = "operator"
+        self, worker_id: str, state: str, reason: str, actor: str = "operator",
+        cooldown_seconds: int | None = None,
     ) -> dict[str, Any]:
         allowed = {
             "AVAILABLE", "COOLDOWN", "MAINTENANCE", "QUARANTINED",
@@ -268,6 +273,14 @@ class HiveEngine:
             raise HiveError(f"unsupported worker state: {state}")
         if not isinstance(reason, str) or not reason.strip():
             raise HiveError("worker state changes require a non-empty reason")
+        if cooldown_seconds is not None and (
+            isinstance(cooldown_seconds, bool) or not isinstance(cooldown_seconds, int)
+            or cooldown_seconds < 1 or cooldown_seconds > 86400
+        ):
+            raise HiveError("cooldown_seconds must be an integer between 1 and 86400")
+        if cooldown_seconds is not None and state != "COOLDOWN":
+            raise HiveError("cooldown_seconds is valid only with COOLDOWN state")
+        cooldown_until = time.time() + cooldown_seconds if cooldown_seconds is not None else None
         with self.transaction():
             worker = self.connection.execute(
                 "SELECT * FROM workers WHERE worker_id=?", (worker_id,)
@@ -284,12 +297,14 @@ class HiveEngine:
                 )
             previous = worker["status"]
             self.connection.execute(
-                "UPDATE workers SET status=? WHERE worker_id=?", (state, worker_id)
+                "UPDATE workers SET status=?,cooldown_until=? WHERE worker_id=?",
+                (state, cooldown_until, worker_id)
             )
             self._event(
                 None, "WORKER_STATE_CHANGED", actor,
                 {"worker_id": worker_id, "previous_state": previous,
-                 "new_state": state, "reason": reason.strip()},
+                 "new_state": state, "reason": reason.strip(),
+                 "cooldown_until": cooldown_until},
             )
         return dict(
             self.connection.execute(
@@ -351,6 +366,17 @@ class HiveEngine:
             worker = self.connection.execute("SELECT * FROM workers WHERE worker_id=?", (worker_id,)).fetchone()
             if not worker:
                 raise HiveError(f"unknown worker: {worker_id}")
+            if worker["status"] == "COOLDOWN" and worker["cooldown_until"] is not None and worker["cooldown_until"] <= now:
+                self.connection.execute(
+                    "UPDATE workers SET status='AVAILABLE',cooldown_until=NULL WHERE worker_id=?",
+                    (worker_id,),
+                )
+                self._event(None, "WORKER_COOLDOWN_COMPLETED", "zerg-hive", {
+                    "worker_id": worker_id, "previous_cooldown_until": worker["cooldown_until"]
+                })
+                worker = self.connection.execute(
+                    "SELECT * FROM workers WHERE worker_id=?", (worker_id,)
+                ).fetchone()
             if worker["status"] not in ("AVAILABLE", "BUSY"):
                 return None
             active = self.connection.execute(
@@ -631,6 +657,7 @@ class HiveEngine:
             "AND l.state IN ('LEASED','RUNNING') AND l.expires_at>?) AS active_leases, "
             "CASE WHEN w.last_seen_at='' THEN NULL "
             "ELSE CAST((julianday('now') - julianday(w.last_seen_at)) * 86400 AS INTEGER) END AS heartbeat_age_seconds "
+            
             "FROM workers w ORDER BY w.worker_id",
             (time.time(),),
         ).fetchall()
@@ -643,6 +670,11 @@ class HiveEngine:
             age = item["heartbeat_age_seconds"]
             item["health_state"] = (
                 "UNKNOWN" if age is None else "STALE" if age > 120 else "HEALTHY"
+            )
+            deadline = item.get("cooldown_until")
+            item["cooldown_remaining_seconds"] = (
+                max(0, int(deadline - time.time()))
+                if item["status"] == "COOLDOWN" and deadline is not None else None
             )
             item["available_slots"] = max(
                 0, item["max_concurrency"] - item["active_leases"]
