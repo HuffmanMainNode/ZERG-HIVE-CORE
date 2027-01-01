@@ -21,6 +21,7 @@ zerg-hive init --root /path/to/repository --db .zerg/hive.sqlite3 --max-active-w
 ```bash
 zerg-hive register-worker --worker-id worker-01 --role implementer --adapter codex-cli --capabilities python.test,git.patch
 zerg-hive workers
+zerg-hive worker-heartbeat --worker-id worker-01
 zerg-hive worker-state --worker-id worker-01 --state COOLDOWN --reason scheduled-recovery-interval
 zerg-hive add --contract task.json
 zerg-hive claim --worker-id worker-01 --lease-seconds 120
@@ -40,7 +41,8 @@ Expired leases become EXPIRED, not automatically requeued. Recovery requires exp
 - Worker registration, role/adapter matching, required-capability matching for Task Contract 0.2.0, and concurrency limits.
 - Queue aging adds one effective priority point per hour waited, reducing starvation of long-waiting lower-priority tasks; task ordering remains deterministic for a fixed queue state.
 - Worker lifecycle states include AVAILABLE, COOLDOWN, MAINTENANCE, QUARANTINED, OFFLINE, DRAINING, and RETIRED. State changes require an operator reason and are rejected while the worker owns active leases.
-- Worker roster reports declared capabilities, active leases, concurrency limits, and currently available slots.
+- Worker roster reports declared capabilities, active leases, concurrency limits, available slots, and heartbeat-derived HEALTHY/STALE/UNKNOWN liveness. A worker must call worker-heartbeat periodically; the CLI does not itself host a daemon.
+- Existing Hive databases are migrated to include worker liveness timestamps.
 - Dependency graph cycle detection and dependency-based readiness.
 - Lease tokens, expiry, heartbeat, and attempt lineage.
 - Pre-dispatch write-path validation and active write-conflict prevention through ZERG-TASK-CONTRACTS.
@@ -55,4 +57,4 @@ Hive does not provide OS filesystem/network isolation, provider token/cost meter
 
 ## Current status
 
-The scheduler library and CLI are implemented. Capability-aware dispatch, hourly queue aging, auditable worker lifecycle states, worker roster/utilization, and CLI controls passed all six Linux/Windows Python 3.11–3.13 jobs on exact-head run [#53087674813](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53087674813). Cooldown and quarantine are operator-controlled lifecycle states; automated wellness scoring, adaptive workload policy, and independent competence verification are not implemented. Worker capability declarations are operator-provided matching metadata, not proof of competence or permission. This is not a v1.0 or ZCS-3 release claim.
+The scheduler library and CLI are implemented. Capability-aware dispatch, hourly queue aging, auditable worker lifecycle states, worker roster/utilization, and CLI controls passed all six Linux/Windows Python 3.11–3.13 jobs on exact-head run [#53087674813](https://github.com/HuffmanMainNode/ZERG-HIVE-CORE/actions/runs/53087674813). Cooldown and quarantine are operator-controlled lifecycle states; heartbeat-based stale detection is observational only, not a full health diagnosis or automatic recovery. Automated wellness scoring, adaptive workload policy, and independent competence verification are not implemented. Worker capability declarations are operator-provided matching metadata, not proof of competence or permission. This is not a v1.0 or ZCS-3 release claim.
