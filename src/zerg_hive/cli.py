@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
     )
     worker_state.add_argument("--reason", required=True)
+    worker_state.add_argument("--cooldown-seconds", type=int)
     claim = sub.add_parser("claim", help="claim the next compatible, conflict-free task")
     claim.add_argument("--db", type=Path, default=Path(".zerg/hive.sqlite3"))
     claim.add_argument("--worker-id", required=True)
@@ -102,7 +103,10 @@ def main(argv: list[str] | None = None) -> int:
                 caps = [item for item in args.capabilities.split(",") if item]
                 result = engine.register_worker(args.worker_id, args.role, args.adapter, caps, args.max_concurrency)
             elif args.command == "worker-state":
-                result = engine.set_worker_state(args.worker_id, args.state, args.reason)
+                result = engine.set_worker_state(
+                    args.worker_id, args.state, args.reason,
+                    cooldown_seconds=args.cooldown_seconds,
+                )
             elif args.command == "claim":
                 result = engine.claim(args.worker_id, args.lease_seconds)
             elif args.command == "start":
