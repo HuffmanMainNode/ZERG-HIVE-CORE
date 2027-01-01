@@ -400,7 +400,7 @@ def test_timed_worker_cooldown_expires_and_records_completion(tmp_path):
 
         engine.connection.execute(
             "UPDATE workers SET cooldown_until=? WHERE worker_id='w1'",
-            (time.time() - 1,),
+            (0,),
         )
         claim = engine.claim("w1", 30)
         assert claim is not None
