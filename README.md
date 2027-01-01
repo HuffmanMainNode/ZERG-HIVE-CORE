@@ -4,10 +4,9 @@ A durable local scheduler for bounded, contract-governed worker execution.
 
 ## Install
 
-Hive depends on the executable contract engine in ZERG-TASK-CONTRACTS. Install that package first:
+Hive declares ZERG-TASK-CONTRACTS as a direct dependency pinned to an audited Git commit in `pyproject.toml`. Install Hive and its contract engine together:
 
 ```bash
-python -m pip install /path/to/ZERG-TASK-CONTRACTS  # include the packaged VerificationReceipt schema
 python -m pip install .
 ```
 
