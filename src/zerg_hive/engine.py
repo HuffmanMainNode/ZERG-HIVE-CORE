@@ -238,6 +238,46 @@ class HiveEngine:
             self._event(None, "WORKER_REGISTERED", worker_id, {"role": role, "adapter_id": adapter_id, "max_concurrency": max_concurrency})
         return dict(self.connection.execute("SELECT * FROM workers WHERE worker_id=?", (worker_id,)).fetchone())
 
+    def set_worker_state(
+        self, worker_id: str, state: str, reason: str, actor: str = "operator"
+    ) -> dict[str, Any]:
+        allowed = {
+            "AVAILABLE", "COOLDOWN", "MAINTENANCE", "QUARANTINED",
+            "OFFLINE", "DRAINING", "RETIRED",
+        }
+        if state not in allowed:
+            raise HiveError(f"unsupported worker state: {state}")
+        if not isinstance(reason, str) or not reason.strip():
+            raise HiveError("worker state changes require a non-empty reason")
+        with self.transaction():
+            worker = self.connection.execute(
+                "SELECT * FROM workers WHERE worker_id=?", (worker_id,)
+            ).fetchone()
+            if not worker:
+                raise HiveError(f"unknown worker: {worker_id}")
+            active = self.connection.execute(
+                "SELECT COUNT(*) FROM leases WHERE worker_id=? AND state IN ('LEASED','RUNNING')",
+                (worker_id,),
+            ).fetchone()[0]
+            if active:
+                raise HiveError(
+                    "worker owns active leases; finish or safely recover them before changing state"
+                )
+            previous = worker["status"]
+            self.connection.execute(
+                "UPDATE workers SET status=? WHERE worker_id=?", (state, worker_id)
+            )
+            self._event(
+                None, "WORKER_STATE_CHANGED", actor,
+                {"worker_id": worker_id, "previous_state": previous,
+                 "new_state": state, "reason": reason.strip()},
+            )
+        return dict(
+            self.connection.execute(
+                "SELECT * FROM workers WHERE worker_id=?", (worker_id,)
+            ).fetchone()
+        )
+
     def _expire_leases(self, now: float) -> None:
         rows = self.connection.execute(
             "SELECT task_id,worker_id,lease_id FROM leases WHERE expires_at<=? AND state IN ('LEASED','RUNNING')", (now,)
@@ -290,7 +330,7 @@ class HiveEngine:
         with self.transaction():
             self._expire_leases(now)
             worker = self.connection.execute("SELECT * FROM workers WHERE worker_id=?", (worker_id,)).fetchone()
-            if not worker or worker["status"] in ("DRAINING", "UNAVAILABLE", "RETIRED"):
+            if not worker or worker["status"] not in ("AVAILABLE", "BUSY"):
                 raise HiveError(f"worker is not available: {worker_id}")
             active = self.connection.execute(
                 "SELECT COUNT(*) FROM leases WHERE state IN ('LEASED','RUNNING') AND expires_at>?", (now,)
